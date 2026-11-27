@@ -309,7 +309,16 @@ var a=await sb.from("inventory_items").select("id,name,qty,unit,exp,cost,categor
   if(a.error) throw a.error;
   var w=await sb.from("waste_events").select("id,item_name,value,discarded_at").eq("business_id",business.id);
   if(w.error) throw w.error;
-  S.items=(a.data||[]).map(function(x){return {id:x.id,name:x.name,qty:+x.qty,unit:x.unit||"each",exp:x.exp,cost:+x.cost||0}});
+S.items=(a.data||[]).map(function(x){return {
+id:x.id,
+name:x.name,
+qty:+x.qty,
+unit:x.unit||"each",
+exp:x.exp,
+cost:+x.cost||0,
+category:x.category||"Other",
+minQty:+x.min_qty||0
+}});
   S.waste=(w.data||[]).map(function(x){return {id:x.id,n:x.item_name,v:+x.value||0,t:new Date(x.discarded_at).getTime()}});
   lastItemIds=S.items.map(function(x){return x.id});lastWasteIds=S.waste.map(function(x){return x.id});
   app.hidden=false;render();message("Your inventory is connected and saved online.");
