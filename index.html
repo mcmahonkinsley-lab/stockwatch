@@ -437,7 +437,12 @@ if(!items.length){var li=el("li","empty","Nothing here yet. Add your first item 
 items.forEach(function(i){
 var n=daysLeft(i.exp),c=n<0?"exp":n<=3?"soon":"ok";
 var li=el("li",c);var l=el("div");l.appendChild(el("div","nm",i.name));
-l.appendChild(el("div","meta",i.qty+" "+i.unit+" · "+money(i.qty*i.cost)+" on hand"));li.appendChild(l);
+l.appendChild(el("div","meta",i.qty+" "+i.unit+" · "+money(i.qty*i.cost)+" on hand"));
+l.appendChild(el("div","meta","Category: "+(i.category||"Other")));
+if(i.minQty>0&&i.qty<=i.minQty){
+l.appendChild(el("span","tag","LOW STOCK — Reorder needed"));
+}
+li.appendChild(l);
 li.appendChild(el("span","tag",n<0?"Expired "+(-n)+"d ago":n===0?"Expires today":n+" day"+(n>1?"s":"")+" left"));
 var a=el("div","acts");
 var u=el("button",null,"Used 1");u.onclick=function(){i.qty=Math.max(0,+(i.qty-1).toFixed(3));if(i.qty<=0)S.items=S.items.filter(function(x){return x!==i});save();render()};
