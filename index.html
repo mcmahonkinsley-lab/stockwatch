@@ -318,7 +318,17 @@ async function save(){
   if(!sb||!business)return;
   var itemRows=S.items.map(function(x){
     if(!x.id)x.id=uid();
-    return {id:x.id,business_id:business.id,name:x.name,qty:x.qty,unit:x.unit,exp:x.exp,cost:x.cost};
+    return {
+id:x.id,
+business_id:business.id,
+name:x.name,
+qty:x.qty,
+unit:x.unit,
+exp:x.exp,
+cost:x.cost,
+category:x.category||"Other",
+min_qty:x.minQty||0
+};
   });
   var wasteRows=S.waste.map(function(x){
     if(!x.id)x.id=uid();
