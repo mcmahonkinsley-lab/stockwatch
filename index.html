@@ -420,12 +420,12 @@ function money(n){return "$"+n.toFixed(2)}
 function el(t,c,x){var e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e}
 function render(){
 var items=S.items.slice().sort(function(a,b){return a.exp<b.exp?-1:a.exp>b.exp?1:0});
-var soon=items.filter(function(i){return daysLeft(i.exp)<=3}).length;
+var soon=items.filter(function(i){return daysLeft(i.exp)<=3}).length;var low=items.filter(function(i){return i.minQty>0&&i.qty<=i.minQty}).length;
 var cutoff=Date.now()-30*864e5;
 var wasted=S.waste.filter(function(w){return w.t>cutoff}).reduce(function(a,w){return a+w.v},0);
 var val=items.reduce(function(a,i){return a+i.qty*i.cost},0);
 var st=document.getElementById("stats");st.innerHTML="";
-[[soon,"Expired or expiring in 3 days",soon?"bad":""],[money(wasted),"Thrown away, last 30 days",wasted?"warn":""],[money(val),"Stock on hand",""]].forEach(function(s){
+[[soon,"Expired or expiring in 3 days",soon?"bad":""],[low,"Items low on stock",low?"bad":""],[money(wasted),"Thrown away, last 30 days",wasted?"warn":""],[money(val),"Stock on hand",""]].forEach(function(s){
 var d=el("div","stat "+s[2]);d.appendChild(el("b",null,s[0]));d.appendChild(el("span",null,s[1]));st.appendChild(d)});
 var wm={};S.waste.filter(function(w){return w.t>cutoff}).forEach(function(w){wm[w.n]=(wm[w.n]||0)+w.v});
 var wl=document.getElementById("wl");wl.innerHTML="";
