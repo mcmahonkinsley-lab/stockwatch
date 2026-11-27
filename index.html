@@ -558,9 +558,23 @@ var del=el("button","danger","Delete");del.onclick=async function(){
 a.appendChild(u);a.appendChild(t);a.appendChild(del);li.appendChild(a);ul.appendChild(li)})
 }
 var e=document.getElementById("exp"),d=new Date();d.setDate(d.getDate()+7);e.value=d.toISOString().slice(0,10);
-document.getElementById("f").onsubmit=function(ev){ev.preventDefault();
-S.items.push({id:uid(),name:document.getElementById("name").value.trim(),qty:+document.getElementById("qty").value,unit:document.getElementById("unit").value.trim(),exp:e.value,cost:+document.getElementById("cost").value||0});
-save();document.getElementById("name").value="";render();document.getElementById("name").focus()};
+document.getElementById("f").onsubmit=function(ev){
+ev.preventDefault();
+S.items.push({
+id:uid(),
+name:document.getElementById("name").value.trim(),
+qty:+document.getElementById("qty").value,
+unit:document.getElementById("unit").value.trim(),
+exp:e.value,
+cost:+document.getElementById("cost").value||0,
+category:document.getElementById("category").value,
+minQty:+document.getElementById("minQty").value||0
+});
+save();
+document.getElementById("name").value="";
+render();
+document.getElementById("name").focus()
+};
 document.getElementById("clearall").onclick=async function(){
   if(!confirm("Permanently delete ALL inventory items and ALL waste history for this business? This cannot be undone."))return;
   S.items=[];S.waste=[];render();
