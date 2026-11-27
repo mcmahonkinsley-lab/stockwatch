@@ -48,7 +48,149 @@ h2.sp{margin-top:26px}
 .hint{font-size:.82rem;color:var(--mute);margin:0 0 8px}
 @media (max-width:520px){form{grid-template-columns:1fr 1fr}form label:first-child{grid-column:1/-1}.stats{grid-template-columns:1fr}}
 #auth label{max-width:420px} [hidden]{display:none!important}
-</style>
+/* STOCKWATCH PREMIUM CAFE DESIGN */
+:root {
+  --bg: #f5f3ed;
+  --surface: #fffefa;
+  --ink: #20382d;
+  --mute: #78847a;
+  --line: #e6e3d9;
+  --leaf: #315c45;
+  --amber: #b88645;
+  --tom: #b65b4d;
+  --amberbg: #f8f0e2;
+  --tombg: #f8eae6;
+  --leafbg: #e8efe8;
+}
+
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: "Bricolage Grotesque", sans-serif;
+  letter-spacing: .01em;
+}
+
+main {
+  max-width: 1100px;
+  padding: 48px 28px 80px;
+}
+
+h1 {
+  font-size: 2.8rem;
+  letter-spacing: -.055em;
+  color: #244332;
+}
+
+h2 {
+  font-size: 1.25rem;
+  letter-spacing: -.025em;
+  color: #294536;
+}
+
+.sub {
+  font-size: 1rem;
+  margin-bottom: 30px;
+}
+
+.stat, .io, .ai, form {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  box-shadow: 0 5px 20px rgba(35, 55, 40, .035);
+}
+
+.stats {
+  gap: 16px;
+  margin: 28px 0;
+}
+
+.stat {
+  padding: 22px;
+}
+
+.stat b {
+  font-size: 2rem;
+  color: var(--leaf);
+}
+
+.stat span {
+  font-size: .9rem;
+}
+
+form {
+  padding: 22px;
+  gap: 14px;
+}
+
+input, textarea {
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 11px 12px;
+  background: #fbfaf6;
+}
+
+input:focus, textarea:focus {
+  border-color: var(--leaf);
+  outline: 2px solid rgba(49, 92, 69, .12);
+}
+
+button {
+  border-radius: 9px;
+  padding: 9px 15px;
+  transition: background .2s, transform .2s;
+}
+
+button:hover {
+  transform: translateY(-1px);
+}
+
+button.primary {
+  background: var(--leaf);
+  border-color: var(--leaf);
+}
+
+li {
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--leaf);
+  border-radius: 12px;
+  padding: 16px 18px;
+  background: var(--surface);
+  box-shadow: 0 3px 12px rgba(35, 55, 40, .025);
+}
+
+li.soon {
+  border-left-color: var(--amber);
+}
+
+li.exp {
+  border-left-color: var(--tom);
+}
+
+.tag {
+  padding: 5px 11px;
+}
+
+.io, .ai {
+  padding: 22px;
+  margin-bottom: 24px;
+}
+
+.empty {
+  border-radius: 12px;
+  background: var(--surface);
+}
+
+@media (max-width: 600px) {
+  main {
+    padding: 28px 15px 50px;
+  }
+  h1 {
+    font-size: 2.25rem;
+  }
+  .stats {
+    grid-template-columns: 1fr;
+  }
+}</style>
 </head>
 <body>
 <main>
