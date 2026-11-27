@@ -305,7 +305,7 @@ async function loadBusiness(){
   message("Your account is ready. Add your business name to finish setup.");
 }
 async function loadCloudData(){
-  var a=await sb.from("inventory_items").select("id,name,qty,unit,exp,cost").eq("business_id",business.id);
+var a=await sb.from("inventory_items").select("id,name,qty,unit,exp,cost,category,min_qty").eq("business_id",business.id);
   if(a.error) throw a.error;
   var w=await sb.from("waste_events").select("id,item_name,value,discarded_at").eq("business_id",business.id);
   if(w.error) throw w.error;
