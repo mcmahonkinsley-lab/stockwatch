@@ -351,8 +351,19 @@ function render(){
 /* ---------- events ---------- */
 $("nav").onclick=function(e){var b=e.target.closest("[data-v]");if(b){view=b.dataset.v;render();scrollTo(0,0)}};
 $("view").addEventListener("input",function(e){if(e.target.id==="q"){q=e.target.value;plist()}});
-$("view").addEventListener("change",function(e){if(e.target.name==="pid"&&e.target.form&&e.target.form.id==="sf"){var pf=prod(e.target.value);e.target.form.price.value=pf&&+pf.sell_price?pf.sell_price:"";return}if(e.target.id==="per"){per=e.target.value;render();return}if(e.target.id==="cat"){cat=e.target.value;plist()}if(e.target.id==="low"){low=e.target.checked;plist()}});
-$("view").addEventListener("submit",async function(e){
+
+$("view").addEventListener("change",function(e){
+ if(e.target.name==="pid"&&e.target.form&&e.target.form.id==="sf"){
+  var pf=prod(e.target.value);
+  e.target.form.price.value=pf&&+pf.sell_price?pf.sell_price:"";
+  return;
+ }
+ if(e.target.id==="per"){per=e.target.value;render();return}
+ if(e.target.id==="cat"){cat=e.target.value;plist()}
+ if(e.target.id==="stockSupplier"){stockSupplier=e.target.value;plist()}
+ if(e.target.id==="low"){low=e.target.checked;plist()}
+});
+
  e.preventDefault();if(busy)return;busy=true;var o={};new FormData(e.target).forEach(function(v,k){o[k]=v});
  try{
   if(e.target.id==="rf"){await recv({name:o.name.trim(),qty:+o.qty,unit:o.unit.trim(),exp:o.exp,cost:+o.cost||0,sell:+o.sell||0,category:o.category,min:+o.min||0,supplier:o.supplier.trim()});toast("Delivery added");await load()}
