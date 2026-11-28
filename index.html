@@ -363,7 +363,7 @@ $("view").addEventListener("change",function(e){
  if(e.target.id==="stockSupplier"){stockSupplier=e.target.value;plist()}
  if(e.target.id==="low"){low=e.target.checked;plist()}
 });
-
+$("view").addEventListener("submit",async function(e){
  e.preventDefault();if(busy)return;busy=true;var o={};new FormData(e.target).forEach(function(v,k){o[k]=v});
  try{
   if(e.target.id==="rf"){await recv({name:o.name.trim(),qty:+o.qty,unit:o.unit.trim(),exp:o.exp,cost:+o.cost||0,sell:+o.sell||0,category:o.category,min:+o.min||0,supplier:o.supplier.trim()});toast("Delivery added");await load()}
