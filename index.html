@@ -1,6 +1,3 @@
--- Stockwatch phase 1 schema. Run once in Supabase > SQL Editor.
--- Keeps your existing "businesses" table; old inventory_items / waste_events are left untouched.
-
 create table if not exists products (
   id uuid primary key default gen_random_uuid(),
   business_id uuid not null references businesses(id) on delete cascade,
@@ -37,33 +34,30 @@ create table if not exists movements (
 create index if not exists batches_biz on batches(business_id, product_id);
 create index if not exists movements_biz on movements(business_id, created_at desc);
 
--- Row Level Security: each owner sees only their own business's rows.
-alter table products  enable row level security;
-alter table batches   enable row level security;
+alter table products enable row level security;
+alter table batches enable row level security;
 alter table movements enable row level security;
-
-do $$
-declare t text;
-begin
-  foreach t in array array['products','batches','movements'] loop
-    execute format(
-      'create policy "owner access" on %I for all
-         using (exists (select 1 from businesses b where b.id = %I.business_id and b.owner_id = auth.uid()))
-         with check (exists (select 1 from businesses b where b.id = %I.business_id and b.owner_id = auth.uid()))',
-      t, t, t);
-  end loop;
-end $$;
-
--- Also confirm RLS is on for "businesses" itself:
 alter table businesses enable row level security;
--- (If you have no policy there yet:)
--- create policy "own business" on businesses for all using (owner_id = auth.uid()) with check (owner_id = auth.uid());
 
--- Optional: carry over items from the old version (item id becomes product id)
-insert into products (id, business_id, name, category, unit, min_qty)
-select id, business_id, name, coalesce(category,'Other'), coalesce(unit,'each'), coalesce(min_qty,0)
-from inventory_items
-on conflict do nothing;
+drop policy if exists "owner access" on products;
+drop policy if exists "owner access" on batches;
+drop policy if exists "owner access" on movements;
+drop policy if exists "own business" on businesses;
 
-insert into batches (business_id, product_id, qty, cost, exp)
-select business_id, id, qty, coalesce(cost,0), exp from inventory_items;
+create policy "owner access" on products for all
+  using (exists (select 1 from businesses b where b.id = products.business_id and b.owner_id = auth.uid()))
+  with check (exists (select 1 from businesses b where b.id = products.business_id and b.owner_id = auth.uid()));
+
+create policy "owner access" on batches for all
+  using (exists (select 1 from businesses b where b.id = batches.business_id and b.owner_id = auth.uid()))
+  with check (exists (select 1 from businesses b where b.id = batches.business_id and b.owner_id = auth.uid()));
+
+create policy "owner access" on movements for all
+  using (exists (select 1 from businesses b where b.id = movements.business_id and b.owner_id = auth.uid()))
+  with check (exists (select 1 from businesses b where b.id = movements.business_id and b.owner_id = auth.uid()));
+
+create policy "own business" on businesses for all
+  using (owner_id = auth.uid())
+  with check (owner_id = auth.uid());
+
+notify pgrst, 'reload schema';
