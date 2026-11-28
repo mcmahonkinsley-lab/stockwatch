@@ -139,12 +139,41 @@ async function aiSalesRead(){
  o.innerHTML='<p class="mut">Match each row to a product and fix anything wrong. Rows set to Skip are ignored. Nothing is saved until you click Record.</p>'+rows.map(function(x){var nm=String(x.name).toLowerCase(),m=P.find(function(p){return p.name.toLowerCase()===nm})||P.find(function(p){var pn=p.name.toLowerCase();return nm.indexOf(pn)>=0||pn.indexOf(nm)>=0}),ex=/^\d{4}-\d{2}-\d{2}$/.test(x.date||"")?x.date:ld(),pc=+x.price>0?x.price:(m&&+m.sell_price?m.sell_price:"");
   return'<div class="assrow form" style="padding:10px;border:1px solid var(--line);border-radius:8px;margin-bottom:8px"><label>'+esc(x.name)+' is<select data-k="pid">'+opts(m&&m.id)+'</select></label><label>Qty<input data-k="qty" type="number" step="any" value="'+esc(x.qty)+'"></label><label>Price each ($)<input data-k="price" type="number" step="0.01" value="'+esc(pc)+'"></label><label>Date<input data-k="date" type="date" value="'+ex+'"></label></div>'}).join("")+'<label class="row" style="font-weight:500"><input id="asded" type="checkbox" style="width:auto"> Also remove from stock</label><button class="pri" data-a="asimp" style="margin-top:8px">Record these sales</button>';
 }
+
 async function aiSalesImport(){
- var rows=document.querySelectorAll(".assrow"),dd=$("asded").checked,ok=0;
- for(var row of rows){var g=function(k){return row.querySelector("[data-k='"+k+"']").value},p=prod(g("pid"));if(!p||!(+g("qty")>0))continue;
-  var x={price:+g("price")||0};if(g("date"))x.created_at=new Date(g("date")+"T12:00:00").toISOString();
-  try{if(dd){x.noload=true;await take(p,+g("qty"),"sold",null,x)}else await logSale(p,+g("qty"),"sold",x,false);ok++}catch(e){}}
- await load();toast("Recorded "+ok+" sale"+(ok===1?"":"s"));
+ var rows=document.querySelectorAll(".assrow"),
+     dd=$("asded").checked,
+     ok=0,
+     errors=[];
+
+ for(var row of rows){
+  var g=function(k){
+   return row.querySelector("[data-k='"+k+"']").value;
+  };
+  var p=prod(g("pid"));
+  if(!p||!(+g("qty")>0))continue;
+
+  var x={price:+g("price")||0};
+  if(g("date"))x.created_at=new Date(g("date")+"T12:00:00").toISOString();
+
+  try{
+   if(dd){
+    x.noload=true;
+    await take(p,+g("qty"),"sold",null,x);
+   }else{
+    await logSale(p,+g("qty"),"sold",x,false);
+   }
+   ok++;
+  }catch(e){
+   errors.push(p.name+": "+(e.message||e));
+  }
+ }
+
+ await load();
+ toast("Recorded "+ok+" sale"+(ok===1?"":"s")+(errors.length?" · "+errors.length+" failed":""));
+ if(errors.length)console.error("Sales import errors:",errors);
+}
+
 }
 var aiRows=[];
 async function aiRead(){
