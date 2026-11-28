@@ -244,7 +244,17 @@ async function salesImport(text,deduct){
   try{if(deduct){x.noload=true;await take(p,qty,"sold",null,x)}else await logSale(p,qty,"sold",x,false);ok++}catch(e){}}
  await load();var ms=Object.keys(miss);toast("Imported "+ok+" sales"+(ms.length?". Not in your stock list: "+ms.slice(0,4).join(", "):""));
 }
-function range(){var n=Date.now();if(per==="30")return{a:n-30*864e5,b:n+1,pa:n-60*864e5,pb:n-30*864e5};var y=+per.slice(0,4),m=+per.slice(5)-1;return{a:new Date(y,m,1).getTime(),b:new Date(y,m+1,1).getTime(),pa:new Date(y,m-1,1).getTime(),pb:new Date(y,m,1).getTime()}}
+function range(){
+ var n=Date.now();
+ if(per==="30")return{a:n-30*864e5,b:n+1,pa:n-60*864e5,pb:n-30*864e5};
+ if(per==="ALL")return{a:0,b:n+1,pa:0,pb:0};
+ if(per.indexOf("Y:")===0){
+  var yr=+per.slice(2);
+  return{a:new Date(yr,0,1).getTime(),b:new Date(yr+1,0,1).getTime(),pa:new Date(yr-1,0,1).getTime(),pb:new Date(yr,0,1).getTime()};
+ }
+ var yr=+per.slice(0,4),m=+per.slice(5)-1;
+ return{a:new Date(yr,m,1).getTime(),b:new Date(yr,m+1,1).getTime(),pa:new Date(yr,m-1,1).getTime(),pb:new Date(yr,m,1).getTime()};
+}
 function tot2(type,fld,a,b){return M.filter(function(m){var t=new Date(m.created_at).getTime();return m.type===type&&t>=a&&t<b}).reduce(function(s,m){return s+ +(m[fld]||0)},0)}
 function delta(c,p,good){if(!p)return"";var d=Math.round((c-p)/Math.abs(p)*100);if(!d)return" · same as prior";return'<span style="color:'+((d>0)===good?"var(--sage2)":"var(--red)")+';font-weight:600"> '+(d>0?"▲ ":"▼ ")+Math.abs(d)+"% vs prior</span>"}
 function statsP(a,b){var o={};P.forEach(function(p){o[p.id]={p:p,sold:0,used:0,rev:0,cogs:0,waste:0}});M.forEach(function(m){var r=o[m.product_id],t=new Date(m.created_at).getTime();if(!r||t<a||t>=b)return;if(m.type==="sold"){r.sold+=+m.qty;r.rev+=+m.revenue;r.cogs+=+m.value}if(m.type==="used")r.used+=+m.qty;if(m.type==="wasted")r.waste+=+m.value});return Object.keys(o).map(function(k){var r=o[k];r.profit=r.rev-r.cogs-r.waste;return r})}
