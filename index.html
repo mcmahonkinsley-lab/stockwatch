@@ -131,7 +131,7 @@ function ld(){var d=new Date();return d.getFullYear()+"-"+("0"+(d.getMonth()+1))
 async function aiSalesRead(){
  var t=$("ast").value.trim(),o=$("asout");if(!t){o.textContent="Paste your sales first.";return}
  o.textContent="Reading your sales…";
- var r=await sb.functions.invoke("parse-inventory",{body:{mode:"sales",text:t,today:ld()}});
+ var r=await sb.functions.invoke("clever-handler",{body:{mode:"sales",text:t,today:ld()}});
  if(r.error||!r.data||r.data.error){o.textContent=(r.data&&r.data.error)||"Could not reach the AI reader. Check that the parse-inventory function is deployed and updated.";return}
  var rows=(r.data.rows||[]).filter(function(x){return x&&x.name&&+x.qty>0});
  if(!rows.length){o.textContent="No sales found. Include item names and quantities, like Latte x 42.";return}
