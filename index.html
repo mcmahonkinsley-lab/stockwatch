@@ -205,25 +205,19 @@ h2.sp{margin-top:26px}
   <h2 style="margin-top:22px">Recent sales &amp; uses</h2>
   <ul id="saleslist"></ul>
 </section>
-
-<!-- NEW: Insights -->
-<section class="io" id="insights">
 <!-- Insights -->
 <section class="io" id="insights">
   <h2>Insights</h2>
   <p class="hint">Last 30 days · based on logged sales and kitchen use</p>
 
-  <!-- KPI row -->
   <div class="stats" id="insightstats" style="margin-bottom:20px"></div>
 
-  <!-- Dish performance -->
   <div style="margin-bottom:28px">
     <h2 style="margin-bottom:6px">Dish performance</h2>
     <p class="hint" style="margin-bottom:12px">Margin and volume for every dish sold</p>
     <ul id="marginlist"></ul>
   </div>
 
-  <!-- Menu engineering -->
   <div>
     <h2 style="margin-bottom:6px">Menu engineering</h2>
     <p class="hint" style="margin-bottom:14px">
@@ -235,7 +229,7 @@ h2.sp{margin-top:26px}
     <div id="engineeringlist" class="eng-grid"></div>
   </div>
 </section>
-</section>
+
 
 <h2>Soonest to expire first</h2>
 <ul id="list"></ul>
@@ -669,15 +663,138 @@ function renderSalesList(){
 
 /* ---------- INSIGHTS ---------- */
 function renderInsights(){
-function renderInsights(){
   var cutoff = Date.now() - 30*864e5;
   var recent = S.sales.filter(function(s){ return s.t > cutoff; });
 
   var rev = recent.reduce(function(a,s){ return a + s.revenue; }, 0);
   var cogs = recent.reduce(function(a,s){ return a + s.cost; }, 0);
-  var kitchen = recent.filter(function(s){ return s.is_kitchen_use; }).reduce(function(a,s){ return a + s.cost; }, 0);
   var profit = rev - cogs;
   var marginAll = rev > 0 ? profit / rev : 0;
+
+  // KPI cards
+  var st = document.getElementById("insightstats");
+  if (st) {
+    st.innerHTML = "";
+    [
+      [money(rev), "Revenue", ""],
+      [money(profit), "Gross profit", profit >= 0 ? "" : "bad"],
+      [pct(marginAll), "Overall margin", marginAll >= 0.5 ? "" : marginAll >= 0.3 ? "warn" : "bad"]
+    ].forEach(function(s){
+      var d = el("div", "stat " + s[2]);
+      d.appendChild(el("b", null, s[0]));
+      d.appendChild(el("span", null, s[1]));
+      st.appendChild(d);
+    });
+  }
+
+  // Dish performance
+  var byDish = {};
+  recent.filter(function(s){ return s.menu_item_id && !s.is_kitchen_use; }).forEach(function(s){
+    if (!byDish[s.item_name]) byDish[s.item_name] = {qty:0, rev:0, cost:0};
+    byDish[s.item_name].qty += s.qty;
+    byDish[s.item_name].rev += s.revenue;
+    byDish[s.item_name].cost += s.cost;
+  });
+
+  var ml = document.getElementById("marginlist");
+  if (ml) {
+    ml.innerHTML = "";
+    var names = Object.keys(byDish).sort(function(a,b){
+      return (byDish[b].rev - byDish[b].cost) - (byDish[a].rev - byDish[a].cost);
+    });
+
+    if (!names.length) {
+      var li = el("li", "empty", "No menu sales in the last 30 days.");
+      li.style.display = "block";
+      ml.appendChild(li);
+    } else {
+      names.forEach(function(n){
+        var d = byDish[n];
+        var margin = d.rev > 0 ? (d.rev - d.cost) / d.rev : 0;
+        var barClass = margin >= 0.55 ? "good" : margin >= 0.35 ? "ok" : "bad";
+        var barWidth = Math.min(100, Math.max(4, margin * 100));
+
+        var li = el("li", "ok");
+        var left = el("div");
+        left.style.flex = "1";
+        left.appendChild(el("div", "nm", n));
+        left.appendChild(el("div", "meta",
+          d.qty + " sold  ·  Rev " + money(d.rev) + "  ·  Cost " + money(d.cost) + "  ·  Profit " + money(d.rev - d.cost)
+        ));
+
+        var barWrap = el("div", "margin-bar-wrap");
+        var bar = el("div", "margin-bar " + barClass);
+        bar.style.width = barWidth + "%";
+        barWrap.appendChild(bar);
+        left.appendChild(barWrap);
+
+        li.appendChild(left);
+
+        var tag = el("span", "tag", pct(margin));
+        if (barClass === "good") { tag.style.background = "var(--leafbg)"; tag.style.color = "var(--leaf)"; }
+        if (barClass === "ok")   { tag.style.background = "var(--amberbg)"; tag.style.color = "var(--amber)"; }
+        if (barClass === "bad")  { tag.style.background = "var(--tombg)"; tag.style.color = "var(--tom)"; }
+        li.appendChild(tag);
+
+        ml.appendChild(li);
+      });
+    }
+  }
+
+  // Menu engineering cards
+  var eng = document.getElementById("engineeringlist");
+  if (eng) {
+    eng.innerHTML = "";
+    var names = Object.keys(byDish);
+
+    if (names.length < 1) {
+      eng.innerHTML = '<div class="empty" style="display:block">Need sales data for menu engineering.</div>';
+      return;
+    }
+
+    var avgMargin = 0, avgQty = 0, cnt = names.length;
+    names.forEach(function(n){
+      var d = byDish[n];
+      avgMargin += (d.rev - d.cost) / Math.max(d.rev, 0.01);
+      avgQty += d.qty;
+    });
+    avgMargin /= cnt;
+    avgQty /= cnt;
+
+    var order = {Star:0, Puzzle:1, Plowhorse:2, Dog:3};
+    names.sort(function(a,b){
+      var da = byDish[a], db = byDish[b];
+      var ma = (da.rev-da.cost)/Math.max(da.rev,0.01);
+      var mb = (db.rev-db.cost)/Math.max(db.rev,0.01);
+      var ga = (ma>=avgMargin && da.qty>=avgQty) ? "Star" :
+               (ma>=avgMargin && da.qty<avgQty)  ? "Puzzle" :
+               (ma<avgMargin  && da.qty>=avgQty) ? "Plowhorse" : "Dog";
+      var gb = (mb>=avgMargin && db.qty>=avgQty) ? "Star" :
+               (mb>=avgMargin && db.qty<avgQty)  ? "Puzzle" :
+               (mb<avgMargin  && db.qty>=avgQty) ? "Plowhorse" : "Dog";
+      return order[ga] - order[gb];
+    });
+
+    names.forEach(function(n){
+      var d = byDish[n];
+      var margin = (d.rev - d.cost) / Math.max(d.rev, 0.01);
+      var highM = margin >= avgMargin;
+      var highV = d.qty >= avgQty;
+      var group = highM && highV ? "Star" :
+                  !highM && highV ? "Plowhorse" :
+                  highM && !highV ? "Puzzle" : "Dog";
+      var cls = group.toLowerCase();
+
+      var card = el("div", "eng-card " + cls);
+      card.appendChild(el("div", "eng-label", group));
+      card.appendChild(el("div", "nm", n));
+      card.appendChild(el("div", "meta",
+        pct(margin) + " margin  ·  " + d.qty + " sold"
+      ));
+      eng.appendChild(card);
+    });
+  }
+}
 
   // KPI cards
   var st = document.getElementById("insightstats");
