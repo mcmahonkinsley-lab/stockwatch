@@ -263,7 +263,15 @@ function V_insights(){
  var rev=tot2("sold","revenue",a,b),cogs=tot2("sold","value",a,b),wst=tot2("wasted","value",a,b),spend=tot2("received","value",a,b),gp=rev-cogs,net=gp-wst;
  var prv=tot2("sold","revenue",R.pa,R.pb),pw=tot2("wasted","value",R.pa,R.pb),pn=prv-tot2("sold","value",R.pa,R.pb)-pw;
  var mo=[];for(var i=0;i<12;i++){var d=new Date();d.setDate(1);d.setMonth(d.getMonth()-i);mo.push([d.getFullYear()+"-"+("0"+(d.getMonth()+1)).slice(-2),d.toLocaleString("en-US",{month:"long",year:"numeric"})])}
- var opts='<option value="30"'+(per==="30"?" selected":"")+">Last 30 days</option>"+mo.map(function(x){return'<option value="'+x[0]+'"'+(per===x[0]?" selected":"")+">"+x[1]+"</option>"}).join("");
+var years=[];
+for(var yi=0;yi<5;yi++){
+ var yy=new Date().getFullYear()-yi;
+ years.push('<option value="Y:'+yy+'"'+(per==="Y:"+yy?" selected":"")+">"+yy+"</option>");
+}
+var opts='<option value="30"'+(per==="30"?" selected":"")+'>Last 30 days</option>'+
+ '<option value="ALL"'+(per==="ALL"?" selected":"")+'>All Time</option>'+
+ '<optgroup label="Yearly">'+years.join("")+'</optgroup>'+
+ '<optgroup label="Monthly">'+mo.map(function(x){return'<option value="'+x[0]+'"'+(per===x[0]?" selected":"")+">"+x[1]+"</option>"}).join("")+'</optgroup>';
  var hs=S.some(function(r){return r.sold>0}),qf=function(r){return hs?r.sold:r.used};
  var top=S.filter(function(r){return qf(r)>0}).sort(function(x,y){return qf(y)-qf(x)}).slice(0,6).map(function(r){return[r.p.name,qf(r)]});
  var earn=S.filter(function(r){return r.profit>0}).sort(function(x,y){return y.profit-x.profit}).slice(0,6).map(function(r){return[r.p.name,r.profit]});
