@@ -1,0 +1,69 @@
+-- Stockwatch phase 1 schema. Run once in Supabase > SQL Editor.
+-- Keeps your existing "businesses" table; old inventory_items / waste_events are left untouched.
+
+create table if not exists products (
+  id uuid primary key default gen_random_uuid(),
+  business_id uuid not null references businesses(id) on delete cascade,
+  name text not null,
+  category text default 'Other',
+  unit text default 'each',
+  min_qty numeric default 0,
+  created_at timestamptz default now()
+);
+
+create table if not exists batches (
+  id uuid primary key default gen_random_uuid(),
+  business_id uuid not null references businesses(id) on delete cascade,
+  product_id uuid not null references products(id) on delete cascade,
+  qty numeric not null,
+  cost numeric default 0,
+  exp date,
+  supplier text,
+  received_at timestamptz default now()
+);
+
+create table if not exists movements (
+  id uuid primary key default gen_random_uuid(),
+  business_id uuid not null references businesses(id) on delete cascade,
+  product_id uuid references products(id) on delete set null,
+  product_name text,
+  type text not null check (type in ('received','used','wasted','adjusted')),
+  qty numeric not null,
+  value numeric default 0,
+  reason text,
+  created_at timestamptz default now()
+);
+
+create index if not exists batches_biz on batches(business_id, product_id);
+create index if not exists movements_biz on movements(business_id, created_at desc);
+
+-- Row Level Security: each owner sees only their own business's rows.
+alter table products  enable row level security;
+alter table batches   enable row level security;
+alter table movements enable row level security;
+
+do $$
+declare t text;
+begin
+  foreach t in array array['products','batches','movements'] loop
+    execute format(
+      'create policy "owner access" on %I for all
+         using (exists (select 1 from businesses b where b.id = %I.business_id and b.owner_id = auth.uid()))
+         with check (exists (select 1 from businesses b where b.id = %I.business_id and b.owner_id = auth.uid()))',
+      t, t, t);
+  end loop;
+end $$;
+
+-- Also confirm RLS is on for "businesses" itself:
+alter table businesses enable row level security;
+-- (If you have no policy there yet:)
+-- create policy "own business" on businesses for all using (owner_id = auth.uid()) with check (owner_id = auth.uid());
+
+-- Optional: carry over items from the old version (item id becomes product id)
+insert into products (id, business_id, name, category, unit, min_qty)
+select id, business_id, name, coalesce(category,'Other'), coalesce(unit,'each'), coalesce(min_qty,0)
+from inventory_items
+on conflict do nothing;
+
+insert into batches (business_id, product_id, qty, cost, exp)
+select business_id, id, qty, coalesce(cost,0), exp from inventory_items;
