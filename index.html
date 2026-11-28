@@ -173,8 +173,6 @@ async function aiSalesImport(){
  toast("Recorded "+ok+" sale"+(ok===1?"":"s")+(errors.length?" · "+errors.length+" failed":""));
  if(errors.length)console.error("Sales import errors:",errors);
 }
-
-}
 var aiRows=[];
 async function aiRead(){
  var t=$("aitxt").value.trim(),o=$("aiout");if(!t){o.textContent="Paste a list first.";return}
