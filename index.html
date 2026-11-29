@@ -93,6 +93,13 @@ var view="today",q="",cat="All",low=false,per="30",SU=[],busy=false,FN="clever-h
 var NAV=[["today","Today"],["stock","Stock"],["receive","Receive"],["sales","Sales"],["suppliers","Suppliers"],["insights","Decisions"],["more","More"]],IC={today:"M3 11l9-8 9 8v10h-6v-6H9v6H3z",stock:"M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10",receive:"M3 7h11v9H3zM14 10h4l3 3v3h-7",suppliers:"M17 21v-2a4 4 0 00-4-4H7a4 4 0 00-4 4v2M10 11a4 4 0 100-8 4 4 0 000 8M21 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75",sales:"M12 2v20M17 6H9.5a3.5 3.5 0 000 7h5a3.5 3.5 0 010 7H6",waste:"M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13",insights:"M4 20V10M10 20V4M16 20v-8M22 20H2",more:"M5 12h.01M12 12h.01M19 12h.01"};
 var CATS=["Produce","Dairy","Bakery","Meat","Beverages","Dry goods","Other"],REASONS=["Expired","Spoiled","Prep error","Dropped","Other"];
 var $=function(i){return document.getElementById(i)};
+var IP=null;window.addEventListener("beforeinstallprompt",function(e){e.preventDefault();IP=e});window.addEventListener("appinstalled",function(){IP=null;toast("Stockwatch installed")});
+function installed(){return matchMedia("(display-mode: standalone)").matches||navigator.standalone===true}
+function isIOS(){return/iphone|ipad|ipod/i.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1)}
+function installCard(){if(installed())return'<div class="card" style="margin-top:12px"><b>Installed</b><p class="mut" style="margin:2px 0 0">You are using the Stockwatch app.</p></div>';return'<div class="card" style="margin-top:12px"><b>Get the app</b><p class="mut" style="margin:2px 0 8px">Add Stockwatch to your home screen so it opens full screen with its own icon.</p><button class="pri" data-a="install">Install app</button><div id="instout" class="mut" style="margin-top:8px"></div></div>'}
+async function doInstall(){var o=$("instout");if(IP){IP.prompt();var c=await IP.userChoice;IP=null;if(c.outcome!=="accepted")o.textContent="No problem. You can install it any time from here.";return}
+ if(isIOS())o.innerHTML="<b>On iPhone or iPad:</b> open this site in <b>Safari</b>, tap the <b>Share</b> button (the square with an arrow), then tap <b>Add to Home Screen</b>.";
+ else o.innerHTML="Open your browser menu (⋮ or ⋯) and choose <b>Install app</b> or <b>Add to Home screen</b>. On a computer, look for the install icon at the right end of the address bar."}
 function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
 function money(n){return"$"+(+n||0).toFixed(2)}
 function num(n){return +(+n).toFixed(2)}
