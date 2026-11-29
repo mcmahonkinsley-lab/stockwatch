@@ -131,9 +131,9 @@ async function takeLegacy(p,qty,type,reason,x){
  if(left>0)toast("Only "+num(qty-left)+" "+p.unit+" were in stock.");
  if(!nl)await load();
 }
-async function recv(o){
+async function recv(o){o.unit=normUnit(o.unit);
  var pre=P.find(function(x){return x.name.toLowerCase()===o.name.toLowerCase()});
- if(pre&&o.unit&&pre.unit&&o.unit.toLowerCase()!==pre.unit.toLowerCase())throw new Error(pre.name+" is stocked in "+pre.unit+", but this row says "+o.unit+". Convert the quantity first so stock stays accurate.");
+ if(pre&&o.unit&&pre.unit&&o.unit.toLowerCase()!==normUnit(pre.unit).toLowerCase())throw new Error(pre.name+" is stocked in "+pre.unit+", but this row says "+o.unit+". Convert the quantity first so stock stays accurate.");
  if(o.supplier&&o.supplier.trim()&&!sid(o.supplier)){var rs=await sb.from("suppliers").insert({business_id:biz.id,name:o.supplier.trim()}).select().single();if(!rs.error)SU.push(rs.data)}
  var p=P.find(function(x){return x.name.toLowerCase()===o.name.toLowerCase()});
  if(!p){var r=await sb.from("products").insert({business_id:biz.id,name:o.name,category:o.category||"Other",unit:o.unit||"each",min_qty:o.min||0,sell_price:o.sell||0,supplier_id:sid(o.supplier)}).select().single();if(r.error)throw r.error;p=r.data;P.push(p)}
@@ -141,6 +141,7 @@ async function recv(o){
  var rr=await sb.rpc("receive_stock",{p_product:p.id,p_qty:o.qty,p_cost:o.cost||0,p_exp:o.exp||null,p_supplier:o.supplier||null});
  if(rr.error){if(!RPCMISSING.test(rr.error.message||""))throw new Error(rr.error.message);var r2=await sb.from("batches").insert({business_id:biz.id,product_id:p.id,qty:o.qty,cost:o.cost||0,exp:o.exp||null,supplier:o.supplier||null});if(r2.error)throw new Error(r2.error.message);histErr(await mv(p,"received",o.qty,o.qty*(o.cost||0),o.supplier))}
 }
+function normUnit(u){u=String(u||"").trim();var m={lbs:"lb",pound:"lb",pounds:"lb",ounce:"oz",ounces:"oz",gallon:"gal",gallons:"gal",gals:"gal",quart:"qt",quarts:"qt",liter:"L",liters:"L",litre:"L",litres:"L",l:"L",kgs:"kg",kilogram:"kg",kilograms:"kg",gram:"g",grams:"g",ea:"each",pc:"each",pcs:"each",piece:"each",pieces:"each",cases:"case",boxes:"box",bags:"bag",bottles:"bottle",sleeves:"sleeve",doz:"dozen",dozens:"dozen"};return m[u.toLowerCase()]||u}
 function ld(){var d=new Date();return d.getFullYear()+"-"+("0"+(d.getMonth()+1)).slice(-2)+"-"+("0"+d.getDate()).slice(-2)}
 async function aiSalesRead(){
  var t=$("ast").value.trim(),o=$("asout");if(!t){o.textContent="Paste your sales first.";return}
