@@ -407,7 +407,7 @@ function V_stock() {
       }),
     );
   return (
-    '<div class="row sp" style="margin-bottom:6px"><h2 style="margin:0">Stock</h2><span class="row"><button class="pri" data-a="go" data-id="count">Count stock</button><button data-a="go" data-id="menu">Menu &amp; recipes</button></span></div><p class="mut" style="margin:-8px 0 14px">One row per product, soonest to expire first. Open the batches to edit or throw away a single delivery.</p><div class="form" style="margin-bottom:14px"><label>Search<input id="q" placeholder="Search products" value="' +
+    '<div class="row sp" style="margin-bottom:6px"><h2 style="margin:0">Stock</h2><span class="row"><button class="pri" data-a="go" data-id="count">Count stock</button><button data-a="go" data-id="menu">Menu &amp; recipes</button></span></div><p class="mut" style="margin:-8px 0 14px">Soonest to expire first. Tap a product to sell, use, count, or edit it.</p><div class="form" style="margin-bottom:14px"><label>Search<input id="q" placeholder="Search products" value="' +
     esc(q) +
     '"></label><label>Category<select id="cat">' +
     cats
@@ -445,111 +445,47 @@ function plist() {
     .map(function (p) {
       return { p: p, b: bs(p) };
     })
-    .filter(function (x) {
-      return x.b.length || x.p.min_qty > 0;
-    })
     .sort(function (x, y) {
-      var a = x.b.length ? x.b[0].exp || "9" : "0",
-        b = y.b.length ? y.b[0].exp || "9" : "0";
-      return a < b ? -1 : a > b ? 1 : 0;
+      // In stock first (soonest to expire first), then out-of-stock products by name.
+      if (!x.b.length || !y.b.length)
+        return x.b.length ? -1 : y.b.length ? 1 : x.p.name.localeCompare(y.p.name);
+      var a = x.b[0].exp || "9",
+        b = y.b[0].exp || "9";
+      return a < b ? -1 : a > b ? 1 : x.p.name.localeCompare(y.p.name);
     });
   $("plist").innerHTML = l.length
-    ? l
-        .map(function (x) {
-          var p = x.p,
-            b = x.b,
-            t = tot(p),
-            lw = p.min_qty > 0 && t <= p.min_qty,
-            sp = (
-              SU.find(function (z) {
-                return z.id === p.supplier_id;
-              }) || {}
-            ).name,
-            val = b.reduce(function (a, z) {
-              return a + z.qty * z.cost;
-            }, 0),
-            op = openP[p.id];
-          return (
-            '<div class="item" style="display:block"><div class="row sp"><span><b>' +
-            esc(p.name) +
-            '</b><br><span class="mut">' +
-            esc(p.category) +
-            (sp ? " · " + esc(sp) : "") +
-            " · " +
-            (b.length
-              ? b.length + " batch" + (b.length === 1 ? "" : "es") + " · " + money(val) + " on hand"
-              : "none in stock") +
-            '</span></span><span class="row">' +
-            (lw
-              ? '<span class="tag r">' + (b.length ? "Low stock" : "Out of stock") + "</span>"
-              : "") +
-            (b.length ? tagFor(b[0]) : "") +
-            "<b>" +
-            num(t) +
-            " " +
-            esc(p.unit) +
-            "</b>" +
-            (daysOut(p) !== null && b.length
-              ? '<span class="mut">about ' + daysOut(p) + " days of stock</span>"
-              : "") +
-            "</span></div>" +
-            '<div class="row" style="margin-top:8px">' +
-            (b.length
-              ? "<button data-a='pu1' data-id='" +
-                p.id +
-                "'>Sold 1</button><button data-a='psell' data-id='" +
-                p.id +
-                "'>Sold…</button><button data-a='pused' data-id='" +
-                p.id +
-                "'>Used…</button><button class='bad' data-a='pthrow' data-id='" +
-                p.id +
-                "'>Throw away…</button>"
-              : "") +
-            "<button data-a='ep' data-id='" +
-            p.id +
-            "'>Edit</button>" +
-            (b.length > 1
-              ? "<button data-a='tog' data-id='" +
-                p.id +
-                "'>" +
-                (op ? "Hide" : "Show") +
-                " batches</button>"
-              : "") +
-            "</div>" +
-            (op && b.length > 1
-              ? '<div class="sub">' +
-                b
-                  .map(function (z) {
-                    return (
-                      '<div class="row sp" style="margin-bottom:6px"><span>' +
-                      num(z.qty) +
-                      " " +
-                      esc(p.unit) +
-                      " · " +
-                      money(z.cost) +
-                      " each" +
-                      (z.supplier ? " · " + esc(z.supplier) : "") +
-                      '</span><span class="row">' +
-                      tagFor(z) +
-                      "<button data-a='eb' data-id='" +
-                      z.id +
-                      "'>Edit</button><button class='bad' data-a='throw' data-id='" +
-                      z.id +
-                      "'>Throw away</button></span></div>"
-                    );
-                  })
-                  .join("") +
-                "</div>"
-              : "") +
-            "</div>"
-          );
-        })
-        .join("")
+    ? l.map(stockRow).join("")
     : '<div class="card mut">' +
       (P.length
         ? "Nothing matches. Clear the search or filters."
         : "No stock yet. Go to Receive to add your first delivery.") +
       "</div>";
+}
+// One tappable row per product. Actions live on the product page, so the list stays scannable.
+function stockRow(x) {
+  var p = x.p,
+    b = x.b,
+    t = tot(p),
+    lw = p.min_qty > 0 && t <= p.min_qty,
+    d = b.length ? daysOut(p) : null;
+  return (
+    '<button class="item prow" data-a="prod" data-id="' +
+    p.id +
+    '"><span class="prow-name"><b>' +
+    esc(p.name) +
+    '</b><br><span class="mut">' +
+    esc(p.category) +
+    (p.area ? " · " + esc(p.area) : "") +
+    (d !== null ? " · about " + d + " day" + (d === 1 ? "" : "s") + " left" : "") +
+    '</span></span><span class="row" style="justify-content:flex-end">' +
+    (lw ? '<span class="tag r">' + (b.length ? "Low" : "Out") + "</span>" : "") +
+    (b.length ? tagFor(b[0]) : !lw ? '<span class="tag">None in stock</span>' : "") +
+    '<b class="prow-qty">' +
+    num(t) +
+    " " +
+    esc(p.unit) +
+    "</b></span></button>"
+  );
 }
 function V_receive() {
   return (

@@ -458,6 +458,12 @@ $("view").onclick = async function (e) {
       await aiTest();
     } else if (a === "altest") {
       await alertTest();
+    } else if (a === "prod") {
+      openProduct(id);
+    } else if (a === "pcount") {
+      correctCount(prod(id));
+    } else if (a === "precv") {
+      receiveMore(prod(id));
     } else if (a === "tmore") {
       todayAll[id] = !todayAll[id];
       render();

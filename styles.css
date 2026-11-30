@@ -297,6 +297,24 @@ summary {
   margin: 8vh auto;
   padding: 0 16px;
 }
+/* Stock list: whole row is one tap target that opens the product page */
+button.prow {
+  width: 100%;
+  text-align: left;
+  font-weight: 400;
+  cursor: pointer;
+}
+button.prow:hover {
+  background: var(--card);
+  border-color: var(--sage);
+}
+.prow-name {
+  flex: 1;
+  min-width: 150px;
+}
+.prow-qty {
+  white-space: nowrap;
+}
 /* Stock count screens: big tap targets for counting with one hand */
 .cntrow {
   gap: 8px;

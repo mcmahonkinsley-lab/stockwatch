@@ -1028,7 +1028,7 @@ function render() {
         "<button data-v='" +
         n[0] +
         "' class='" +
-        (n[0] === view ? "on" : "") +
+        (n[0] === (view === "product" || view === "count" ? "stock" : view) ? "on" : "") +
         "'><svg width='20' height='20' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='" +
         IC[n[0]] +
         "'/></svg>" +
@@ -1048,6 +1048,7 @@ function render() {
     more: V_more,
     count: V_count,
     welcome: V_welcome,
+    product: V_product,
   };
   try {
     $("view").innerHTML = demoBanner() + f[view]();
