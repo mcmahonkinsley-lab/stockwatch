@@ -32,7 +32,8 @@ var view = "today",
   phsel = "",
   SOFTFAIL = [],
   ALERTS = null, // morning email settings row; false if the alert_settings table is missing
-  todayAll = {}; // which Today lists are expanded ("use", "soon")
+  todayAll = {}, // which Today lists are expanded ("use", "soon")
+  itab = "summary"; // Decisions page tab
 var NAV = [
     ["today", "Today"],
     ["stock", "Stock"],

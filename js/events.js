@@ -469,6 +469,10 @@ $("view").onclick = async function (e) {
       await aiTest();
     } else if (a === "altest") {
       await alertTest();
+    } else if (a === "itab") {
+      itab = id;
+      render();
+      scrollTo(0, 0);
     } else if (a === "scan") {
       $("scanf").click();
     } else if (a === "prod") {

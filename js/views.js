@@ -1335,139 +1335,223 @@ function V_insights() {
     card = function (t, c) {
       return '<div class="card">' + hd(t) + c + "</div>";
     };
-  return (
-    '<div class="row sp" style="margin-bottom:14px"><h2 style="margin:0">Business decisions</h2><span class="row"><select id="per" style="width:auto">' +
+  // Findings are needed for the Summary's top 3 and the To do tab count (and the Mark done buttons use FIND).
+  var F = FIN.findings({ P: P, B: B, M: M, now: Date.now() });
+  FIND = F.items;
+  var openF = F.items.filter(function (x) {
+    var d = DEC.find(function (z) {
+      return z.key === x.key;
+    });
+    return !d || d.status === "open" || d.status === "testing";
+  });
+  var tabs = [
+      ["summary", "Summary"],
+      ["todo", "To do"],
+      ["charts", "Charts"],
+      ["menu", "Menu & prices"],
+      ["history", "History"],
+    ],
+    tab = tabs.some(function (t) {
+      return t[0] === itab;
+    })
+      ? itab
+      : "summary";
+  var head =
+    '<div class="row sp" style="margin-bottom:10px"><h2 style="margin:0">Business decisions</h2><span class="row"><select id="per" style="width:auto">' +
     opts +
     '</select><button data-a="expm">Export CSV</button></span></div>' +
-    (rev
-      ? ""
-      : '<div class="card mut" style="margin-bottom:12px">No sales logged for this period. Log them in the Sales tab or import them from your POS to see revenue and profit.</div>') +
+    '<div class="tabs">' +
+    tabs
+      .map(function (t) {
+        return (
+          '<button data-a="itab" data-id="' +
+          t[0] +
+          '"' +
+          (t[0] === tab ? ' class="on"' : "") +
+          ">" +
+          t[1] +
+          (t[0] === "todo" && openF.length
+            ? ' <span class="tag r">' + openF.length + "</span>"
+            : "") +
+          "</button>"
+        );
+      })
+      .join("") +
+    "</div>";
+  var noSales = rev
+    ? ""
+    : '<div class="card mut" style="margin-bottom:12px">No sales logged for this period. Log them in the Sales tab or import them from your POS to see revenue and profit.</div>';
+  var stats =
     '<div class="grid">' +
     stat(money(rev), "Revenue" + delta(rev, prv, true)) +
-    stat(money(gp), "Gross profit · " + (rev ? Math.round((gp / rev) * 100) : 0) + "% margin") +
+    stat(
+      rev ? Math.round((cogs / rev) * 100) + "%" : "–",
+      "Food cost · " + money(cogs) + " of ingredients",
+      rev && cogs / rev > 0.35 ? "var(--gold)" : "",
+    ) +
     stat(money(wst), "Waste" + delta(wst, pw, false), wst ? "var(--red)" : "") +
     stat(money(net), "Profit after waste" + delta(net, pn, true), net < 0 ? "var(--red)" : "") +
-    stat(money(spend), "Spent on deliveries") +
-    "</div>" +
-    dcHtml() +
-    sav_h +
-    key_h +
-    '<details style="margin-top:14px"><summary class="mut" style="cursor:pointer;font-weight:600">More charts and analysis</summary><div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(300px,1fr));margin-top:12px">' +
-    card(
-      "Where your sales dollars go",
-      rev > 0 ? waterfall(rev, cogs, wst) : '<div class="mut">Appears once sales are logged.</div>',
-    ) +
-    card(
-      "Sales and profit trend",
-      rev > 0 ? lineChart(bk, bp) : '<div class="mut">Appears once sales are logged.</div>',
-    ) +
-    card("Busy hours", HM.html) +
-    card("Where each product goes", usage_h) +
-    card(
-      "Popularity vs margin",
-      ss.length >= 3
-        ? scatter(ss, avgU, avgM) +
-            '<div class="mut">Top right: protect. Bottom right: raise the price. Top left: promote. Bottom left: reconsider.</div>'
-        : '<div class="mut">Appears after sales are logged for at least 3 products with sell prices.</div>',
-    ) +
-    card(
-      "Waste by reason",
-      donut(
-        group(w, function (m) {
-          return m.reason || "Other";
-        }),
-      ),
-    ) +
-    card("Where purchasing money goes", donut(tp)) +
-    card("Making the most money", bars(earn)) +
-    card(
-      "Cash tied up in slow stock",
-      hist
-        ? slow.length
-          ? bars(
-              slow.map(function (x) {
-                return [x.p.name, x.v];
-              }),
-            )
-          : '<div class="mut">No slow stock. Everything is moving.</div>'
-        : '<div class="mut">Appears after 30 days of history.</div>',
-    ) +
-    card(
-      "Costliest waste",
-      bars(
-        group(w, function (m) {
-          return m.product_name;
-        }),
-      ),
-    ) +
-    card(
-      "Losing money",
-      lose.length
-        ? lose
-            .map(function (r) {
+    "</div>";
+  var body;
+  if (tab === "summary") {
+    var col = { High: "var(--red)", Medium: "var(--gold)", Low: "var(--mut)" };
+    body =
+      noSales +
+      stats +
+      "<h3>Top things to act on</h3>" +
+      (openF.length
+        ? openF
+            .slice(0, 3)
+            .map(function (x) {
               return (
-                '<div class="row sp" style="margin-bottom:8px"><span>' +
-                esc(r.p.name) +
-                '</span><span class="tag r">' +
-                money(r.profit) +
-                "</span></div>"
+                '<div class="item" style="border-left:4px solid ' +
+                col[x.pri] +
+                '"><span><b>' +
+                esc(x.title) +
+                '</b><br><span class="mut">' +
+                esc(x.what) +
+                "</span></span>" +
+                (x.impact.amt != null
+                  ? '<span class="tag">' + FIN.$(x.impact.amt) + "</span>"
+                  : "") +
+                "</div>"
               );
             })
-            .join("")
-        : '<div class="mut">No products are losing money.</div>',
-    ) +
-    "</div></details>" +
-    ai_h +
-    "<h3>What to do next</h3>" +
-    acts_h +
-    dish_h +
-    "<h3>Price vs cost</h3>" +
-    (pr
-      .map(function (r) {
-        return (
-          '<div class="item"><span><b>' +
-          esc(r.p.name) +
-          '</b><br><span class="mut">Cost ' +
-          money(r.k) +
-          " · Sells " +
-          money(r.p.sell_price) +
-          " per " +
-          esc(r.p.unit) +
-          '</span></span><span class="tag ' +
-          (r.pc < 0 ? "r" : r.pc < 0.3 ? "g" : "") +
-          '">' +
-          money(r.mg) +
-          " margin · " +
-          Math.round(r.pc * 100) +
-          "%</span></div>"
-        );
+            .join("") +
+          '<button data-a="itab" data-id="todo">' +
+          (openF.length > 3
+            ? "See all " + openF.length + " and the evidence"
+            : "See the evidence and mark done") +
+          "</button>"
+        : '<div class="card" style="border-left:4px solid var(--sage)"><b>Nothing needs attention.</b> <span class="mut">Your recorded data shows no problems right now.</span></div>') +
+      sav_h +
+      key_h;
+  } else if (tab === "todo") {
+    body = dcHtml() + "<h3>More ideas</h3>" + acts_h + ai_h;
+  } else if (tab === "charts") {
+    body =
+      noSales +
+      '<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(300px,1fr))">' +
+      card(
+        "Where your sales dollars go",
+        rev > 0
+          ? waterfall(rev, cogs, wst)
+          : '<div class="mut">Appears once sales are logged.</div>',
+      ) +
+      card(
+        "Sales and profit trend",
+        rev > 0 ? lineChart(bk, bp) : '<div class="mut">Appears once sales are logged.</div>',
+      ) +
+      card("Busy hours", HM.html) +
+      card("Where each product goes", usage_h) +
+      card(
+        "Popularity vs margin",
+        ss.length >= 3
+          ? scatter(ss, avgU, avgM) +
+              '<div class="mut">Top right: protect. Bottom right: raise the price. Top left: promote. Bottom left: reconsider.</div>'
+          : '<div class="mut">Appears after sales are logged for at least 3 products with sell prices.</div>',
+      ) +
+      card(
+        "Waste by reason",
+        donut(
+          group(w, function (m) {
+            return m.reason || "Other";
+          }),
+        ),
+      ) +
+      card("Where purchasing money goes", donut(tp)) +
+      card("Making the most money", bars(earn)) +
+      card(
+        "Cash tied up in slow stock",
+        hist
+          ? slow.length
+            ? bars(
+                slow.map(function (x) {
+                  return [x.p.name, x.v];
+                }),
+              )
+            : '<div class="mut">No slow stock. Everything is moving.</div>'
+          : '<div class="mut">Appears after 30 days of history.</div>',
+      ) +
+      card(
+        "Costliest waste",
+        bars(
+          group(w, function (m) {
+            return m.product_name;
+          }),
+        ),
+      ) +
+      card(
+        "Losing money",
+        lose.length
+          ? lose
+              .map(function (r) {
+                return (
+                  '<div class="row sp" style="margin-bottom:8px"><span>' +
+                  esc(r.p.name) +
+                  '</span><span class="tag r">' +
+                  money(r.profit) +
+                  "</span></div>"
+                );
+              })
+              .join("")
+          : '<div class="mut">No products are losing money.</div>',
+      ) +
+      "</div>";
+  } else if (tab === "menu") {
+    body =
+      (dish_h || "") +
+      (me_h || "") +
+      "<h3>Price vs cost</h3>" +
+      (pr
+        .map(function (r) {
+          return (
+            '<div class="item"><span><b>' +
+            esc(r.p.name) +
+            '</b><br><span class="mut">Cost ' +
+            money(r.k) +
+            " · Sells " +
+            money(r.p.sell_price) +
+            " per " +
+            esc(r.p.unit) +
+            '</span></span><span class="tag ' +
+            (r.pc < 0 ? "r" : r.pc < 0.3 ? "g" : "") +
+            '">' +
+            money(r.mg) +
+            " margin · " +
+            Math.round(r.pc * 100) +
+            "%</span></div>"
+          );
+        })
+        .join("") ||
+        '<div class="card mut">Add sell prices (Stock, then tap a product, then Edit) to see margins.</div>');
+  } else {
+    body =
+      decHist() +
+      "<h3>History</h3>" +
+      (M.filter(function (m) {
+        var t = new Date(m.created_at).getTime();
+        return t >= a && t < b;
       })
-      .join("") ||
-      '<div class="card mut">Add sell prices (Stock, then Edit) to see margins.</div>') +
-    decHist() +
-    "<h3>History</h3>" +
-    (M.filter(function (m) {
-      var t = new Date(m.created_at).getTime();
-      return t >= a && t < b;
-    })
-      .slice(0, 60)
-      .map(function (m) {
-        return (
-          '<div class="item"><span><b>' +
-          esc(m.product_name) +
-          '</b> <span class="mut">' +
-          lab[m.type] +
-          " " +
-          num(m.qty) +
-          (m.reason ? " · " + esc(m.reason) : "") +
-          '</span></span><span class="mut">' +
-          (+m.revenue ? money(m.revenue) + " · " : "") +
-          ago(m.created_at) +
-          "</span></div>"
-        );
-      })
-      .join("") || '<div class="card mut">Nothing recorded in this period.</div>')
-  );
+        .slice(0, 60)
+        .map(function (m) {
+          return (
+            '<div class="item"><span><b>' +
+            esc(m.product_name) +
+            '</b> <span class="mut">' +
+            lab[m.type] +
+            " " +
+            num(m.qty) +
+            (m.reason ? " · " + esc(m.reason) : "") +
+            '</span></span><span class="mut">' +
+            (+m.revenue ? money(m.revenue) + " · " : "") +
+            ago(m.created_at) +
+            "</span></div>"
+          );
+        })
+        .join("") || '<div class="card mut">Nothing recorded in this period.</div>');
+  }
+  return head + body;
 }
 function V_sales() {
   if (!P.length && !MENU.length)

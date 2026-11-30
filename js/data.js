@@ -596,6 +596,38 @@ function matchProduct(name) {
     null
   );
 }
+// Suggest an expiry date when none was given: the product's usual shelf life from its current batches
+// (received -> expiry), or a cautious default for perishable categories. Returns YYYY-MM-DD or null.
+var SHELF_DAYS = { Produce: 7, Dairy: 10, Bakery: 3, Meat: 4 };
+function guessExp(p, category) {
+  var days = null;
+  if (p) {
+    var spans = bs(p)
+      .filter(function (b) {
+        return b.exp && b.received_at;
+      })
+      .map(function (b) {
+        return Math.round((new Date(b.exp + "T12:00:00") - new Date(b.received_at)) / 864e5);
+      })
+      .filter(function (d) {
+        return d > 0 && d < 400;
+      })
+      .sort(function (a, b) {
+        return a - b;
+      });
+    if (spans.length) days = spans[Math.floor(spans.length / 2)];
+  }
+  if (days === null) days = SHELF_DAYS[(p && p.category) || category] || null;
+  if (!days) return null;
+  var d = new Date(Date.now() + days * 864e5);
+  return (
+    d.getFullYear() +
+    "-" +
+    ("0" + (d.getMonth() + 1)).slice(-2) +
+    "-" +
+    ("0" + d.getDate()).slice(-2)
+  );
+}
 function showAiRows(raw, down, emptyMsg) {
   var o = $("aiout"),
     rows = (raw || []).filter(function (x) {
@@ -625,7 +657,9 @@ function showAiRows(raw, down, emptyMsg) {
       .map(function (x, i) {
         var ex = /^\d{4}-\d{2}-\d{2}$/.test(x.exp || "") ? x.exp : "",
           m = matchProduct(x.name),
-          cat = m ? m.category : CATS.indexOf(x.category) >= 0 ? x.category : "Other";
+          cat = m ? m.category : CATS.indexOf(x.category) >= 0 ? x.category : "Other",
+          est = ex ? null : guessExp(m, cat);
+        if (est) ex = est;
         return (
           '<div class="airow form" data-i="' +
           i +
@@ -639,7 +673,11 @@ function showAiRows(raw, down, emptyMsg) {
           esc(x.qty) +
           '"></label><label>Unit<input data-k="unit" value="' +
           esc(x.unit || (m ? m.unit : "")) +
-          '"></label><label>Expires<input data-k="exp" type="date" value="' +
+          '"></label><label>Expires' +
+          (est
+            ? ' <span class="tag g" title="Not printed on the invoice. Based on how long this usually lasts.">estimated</span>'
+            : "") +
+          '<input data-k="exp" type="date" value="' +
           ex +
           '"></label><label>Cost per unit ($)<input data-k="cost" type="number" step="0.01" value="' +
           esc(+x.cost || 0) +

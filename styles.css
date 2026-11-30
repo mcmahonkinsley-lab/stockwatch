@@ -297,6 +297,26 @@ summary {
   margin: 8vh auto;
   padding: 0 16px;
 }
+/* Decisions page tabs: one row that scrolls sideways on small phones */
+.tabs {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  margin: 0 0 14px;
+  padding-bottom: 4px;
+}
+.tabs button {
+  white-space: nowrap;
+  flex: none;
+}
+.tabs button.on {
+  background: var(--sage);
+  border-color: var(--sage);
+  color: #fff;
+}
+.tabs button.on .tag {
+  background: #fff;
+}
 /* Stock list: whole row is one tap target that opens the product page */
 button.prow {
   width: 100%;
