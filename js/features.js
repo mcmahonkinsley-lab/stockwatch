@@ -812,7 +812,12 @@ function V_suppliers() {
           (s ? esc(s.name) : "No supplier set") +
           '</b><span class="row"><span class="mut">About ' +
           money(tc) +
-          '</span><button data-a="scopy" data-id="' +
+          (POS !== false
+            ? '</span><button class="pri" data-po="create" data-id="' +
+              k +
+              '">Create purchase order</button>'
+            : "</span>") +
+          '<button data-a="scopy" data-id="' +
           k +
           '">Copy order</button>' +
           em +
@@ -822,6 +827,7 @@ function V_suppliers() {
         );
       })
       .join("") || '<div class="card mut">Nothing needs ordering right now.</div>';
+  h += poSection();
   h +=
     "<h3>Price alerts</h3>" +
     (al.concat(ch).length
@@ -1060,7 +1066,10 @@ function render() {
           "<button data-v='" +
           n[0] +
           "' class='" +
-          (n[0] === (view === "product" || view === "count" ? "stock" : view) ? "on" : "") +
+          (n[0] ===
+          (view === "product" || view === "count" ? "stock" : view === "po" ? "suppliers" : view)
+            ? "on"
+            : "") +
           "'><svg width='20' height='20' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='" +
           IC[n[0]] +
           "'/></svg>" +
@@ -1082,6 +1091,7 @@ function render() {
     count: V_count,
     welcome: V_welcome,
     product: V_product,
+    po: V_po,
     alllocs: V_alllocs,
   };
   try {

@@ -106,6 +106,7 @@ async function load() {
   }
   if (ROLE !== "owner") ALERTS = null; // morning email settings are the owner's
   TEAM = await loadTeam();
+  POS = await loadPOs();
   render();
 }
 // Quick refresh after a single action (Sold 1, Throw away, receive, edits). Re-reads the small

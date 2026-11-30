@@ -176,6 +176,21 @@ function V_today() {
       "These will run out before a delivery could arrive.",
       can("suppliers") ? "suppliers" : "stock",
     ]);
+  poDue().forEach(function (po) {
+    var late = po.expected_on < ld();
+    pri.push([
+      late ? "r" : "g",
+      (late ? "Late delivery: " : "Delivery due today: ") +
+        (po.supplier_name || "supplier") +
+        " (" +
+        poLabel(po) +
+        ")",
+      late
+        ? "Expected " + niceDate(po.expected_on) + ". Call the supplier, or receive it if it came."
+        : "When it arrives, receive it against the order to catch anything short.",
+      "suppliers",
+    ]);
+  });
   if (creep.length && can("costs"))
     pri.push([
       "g",

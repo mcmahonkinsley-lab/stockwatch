@@ -17,7 +17,7 @@ var ROLE_LABEL = { owner: "Owner", manager: "Manager", staff: "Staff" };
 // Screens a role may open, and the bottom-menu items it sees.
 function viewAllowed(v) {
   if (v === "insights" || v === "alllocs") return can("money");
-  if (v === "suppliers") return can("suppliers");
+  if (v === "suppliers" || v === "po") return can("suppliers"); // purchase orders show costs
   if (v === "menu") return can("edit"); // recipes show prices and ingredient costs
   return true;
 }
