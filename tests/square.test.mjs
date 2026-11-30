@@ -383,3 +383,91 @@ test("Sync now reports what came in", async () => {
   });
   assert.match(a.$("toast").textContent, /Recorded 3 Square sales\. 1 waiting to be matched/);
 });
+
+test("sizes match automatically: 'Latte (Large)' is the Latte menu item", () => {
+  const menu = [{ id: "d1", name: "Latte" }];
+  assert.deepEqual(plain(SQ.resolveName("Latte (Large)", [], [], menu)), {
+    product_id: null,
+    menu_item_id: "d1",
+    ignore: false,
+    auto: true,
+  });
+  assert.equal(
+    SQ.resolveName("Latte (Large)", [], [], [{ id: "d2", name: "Latte (Large)" }]).menu_item_id,
+    "d2",
+    "an exact sized item wins",
+  );
+  assert.equal(SQ.resolveName("Mocha (Large)", [], [], menu), null);
+});
+
+test("suggestions ignore sizes and pick the closest name", async () => {
+  const { w } = await appAs("owner", { error: null, data: { connected: true, pending: [] } });
+  const latte = w.MENU.find((d) => d.name === "Latte");
+  const croissant = w.P.find((p) => p.name === "Croissant");
+  assert.equal(w.sqSuggest("Large Latte"), "m:" + latte.id);
+  assert.equal(w.sqSuggest("Latte 16oz"), "m:" + latte.id);
+  assert.equal(w.sqSuggest("Croissant - Butter"), "p:" + croissant.id);
+  assert.equal(w.sqSuggest("Gift card"), "");
+  assert.equal(w.sqSuggest(""), "");
+});
+
+test("the card pre-selects suggestions, and Save all matches them in one tap", async () => {
+  const pending = [
+    { name: "Large Latte", lines: 3, qty: 3 },
+    { name: "Croissant - Butter", lines: 1, qty: 2 },
+    { name: "Gift card", lines: 1, qty: 1 },
+  ];
+  const { a, w } = await appAs("owner", { error: null, data: { connected: true, pending } });
+  w.load = async () => {};
+  show(a, "more");
+  await tick(10);
+  const sels = [...a.$("view").querySelectorAll("[data-q=pick]")];
+  assert.ok(sels[0].value.startsWith("m:") && sels[1].value.startsWith("p:"));
+  assert.equal(sels[2].value, "", "no guess for a gift card");
+  assert.match(sqText(a), /Save all 2 suggestions/);
+  a.fake.reset();
+  a.fake.setHandler((t) =>
+    t === "rpc:sw_square_match"
+      ? { error: null, data: 1 }
+      : t === "rpc:sw_square_status"
+        ? { error: null, data: { connected: true, pending: [] } }
+        : { error: null, data: [] },
+  );
+  await w.squareMatchAll();
+  assert.equal(a.fake.calls.filter((c) => c.table === "rpc:sw_square_match").length, 2);
+  assert.match(a.$("toast").textContent, /Matched 2 items and recorded 2 waiting sales/);
+});
+
+test("'Add as a new product' creates it, then matches the Square item to it", async () => {
+  const { a, w } = await appAs("owner", {
+    error: null,
+    data: { connected: true, pending: [{ name: "Matcha Cookie (Large)", lines: 1, qty: 4 }] },
+  });
+  w.load = async () => {};
+  show(a, "more");
+  await tick(10);
+  a.fake.reset();
+  a.fake.setHandler((t, ops) =>
+    t === "products" && ops.some((o) => o.op === "insert")
+      ? { error: null, data: { id: "np9" } }
+      : t === "rpc:sw_square_match"
+        ? { error: null, data: 1 }
+        : { error: null, data: [] },
+  );
+  a.$("view").querySelector("[data-q=pick]").value = "new";
+  await w.squareMatch(0);
+  const ins = plain(
+    a.fake.calls.find((c) => c.table === "products").ops.find((o) => o.op === "insert").args[0],
+  );
+  assert.deepEqual(ins, {
+    business_id: "b1",
+    name: "Matcha Cookie",
+    unit: "each",
+    category: "Other",
+    min_qty: 0,
+  });
+  assert.equal(
+    plain(a.fake.calls.find((c) => c.table === "rpc:sw_square_match").ops[0].args[0]).p_product,
+    "np9",
+  );
+});

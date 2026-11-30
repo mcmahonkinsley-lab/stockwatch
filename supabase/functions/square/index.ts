@@ -69,10 +69,14 @@ export function resolveName(
   const n = normName(name);
   const saved = map.find((m) => m.square_name === name) || map.find((m) => normName(m.square_name) === n);
   if (saved) return { product_id: saved.product_id, menu_item_id: saved.menu_item_id, ignore: saved.ignore, auto: false };
-  const dish = menu.find((d) => normName(d.name) === n);
-  if (dish) return { product_id: null, menu_item_id: dish.id, ignore: false, auto: true };
-  const p = products.find((x) => normName(x.name) === n);
-  if (p) return { product_id: p.id, menu_item_id: null, ignore: false, auto: true };
+  // Exact name first, then the name without its size ("Latte (Large)" -> "Latte").
+  const base = n.replace(/\s*\([^)]*\)\s*$/, "").trim();
+  for (const key of base && base !== n ? [n, base] : [n]) {
+    const dish = menu.find((d) => normName(d.name) === key);
+    if (dish) return { product_id: null, menu_item_id: dish.id, ignore: false, auto: true };
+    const p = products.find((x) => normName(x.name) === key);
+    if (p) return { product_id: p.id, menu_item_id: null, ignore: false, auto: true };
+  }
   return null;
 }
 // --- square logic end ---

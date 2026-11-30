@@ -48,13 +48,53 @@ function sqAgo(t) {
         ? Math.round(m / 60) + " h ago"
         : Math.round(m / 1440) + " days ago";
 }
-function sqOptions() {
+// Best guess for a Square item name: "m:<menu id>" or "p:<product id>", or "" when unsure.
+// Ignores sizes and extras like "(Large)", "16oz", "lg", then prefers menu items and the longest name match.
+function sqSuggest(name) {
+  var clean = function (s) {
+      return String(s || "")
+        .toLowerCase()
+        .replace(/\([^)]*\)/g, " ")
+        .replace(/\b\d+(\.\d+)?\s*(oz|ml|l|lb|g|ct|pk|pack)\b/g, " ")
+        .replace(/\b(small|medium|large|regular|sm|md|lg|xl|reg)\b/g, " ")
+        .replace(/[^a-z0-9 ]+/g, " ")
+        .replace(/\s+/g, " ")
+        .trim();
+    },
+    n = clean(name);
+  if (!n) return "";
+  var all = MENU.map(function (d) {
+    return { v: "m:" + d.id, n: clean(d.name) };
+  }).concat(
+    P.map(function (p) {
+      return { v: "p:" + p.id, n: clean(p.name) };
+    }),
+  );
+  var exact = all.find(function (x) {
+    return x.n === n;
+  });
+  if (exact) return exact.v;
+  var part = all
+    .filter(function (x) {
+      return x.n.length >= 4 && (n.indexOf(x.n) >= 0 || x.n.indexOf(n) >= 0);
+    })
+    .sort(function (a, b) {
+      return b.n.length - a.n.length;
+    });
+  return part.length ? part[0].v : "";
+}
+function sqOptions(sel) {
+  var opt = function (v, label) {
+    return (
+      '<option value="' + v + '"' + (v === sel ? " selected" : "") + ">" + esc(label) + "</option>"
+    );
+  };
   return (
     '<option value="">Choose what this is…</option>' +
     (MENU.length
       ? '<optgroup label="Menu items (uses the recipe)">' +
         MENU.map(function (d) {
-          return '<option value="m:' + d.id + '">' + esc(d.name) + "</option>";
+          return opt("m:" + d.id, d.name);
         }).join("") +
         "</optgroup>"
       : "") +
@@ -64,10 +104,12 @@ function sqOptions() {
         return a.name.localeCompare(b.name);
       })
       .map(function (p) {
-        return '<option value="p:' + p.id + '">' + esc(p.name) + "</option>";
+        return opt("p:" + p.id, p.name);
       })
       .join("") +
-    '</optgroup><option value="ignore">Not something we track (ignore)</option>'
+    "</optgroup>" +
+    opt("new", "+ Add as a new product") +
+    opt("ignore", "Not something we track (ignore)")
   );
 }
 
@@ -109,20 +151,34 @@ function squareCard() {
         esc(d.last_error) +
         "</p>"
       : "");
-  var pend = d.pending || [];
+  var pend = d.pending || [],
+    sugg = pend.map(function (x) {
+      return sqSuggest(x.name);
+    }),
+    nSugg = sugg.filter(Boolean).length;
   if (pend.length)
     h +=
-      '<div style="margin:8px 0"><b>' +
+      '<div style="margin:8px 0"><div class="row sp"><b>' +
       pend.length +
       " Square item" +
       (pend.length === 1 ? "" : "s") +
-      ' to match</b><p class="mut" style="margin:2px 0 8px">Tell Stockwatch what each one is, once. Their waiting sales are recorded right away, and future ones automatically.</p>' +
+      " to match</b>" +
+      (nSugg
+        ? '<button class="pri" data-q="matchall">Save all ' +
+          nSugg +
+          " suggestion" +
+          (nSugg === 1 ? "" : "s") +
+          "</button>"
+        : "") +
+      '</div><p class="mut" style="margin:2px 0 8px">Tell Stockwatch what each one is, once. Suggestions are filled in for you; fix any that are wrong. Waiting sales are recorded right away, and future ones automatically.</p>' +
       pend
         .map(function (x, i) {
           return (
             '<div class="item" style="display:block"><div class="row sp"><span><b>' +
             esc(x.name) +
-            '</b><br><span class="mut">' +
+            "</b>" +
+            (sugg[i] ? ' <span class="tag">Suggested</span>' : "") +
+            '<br><span class="mut">' +
             x.lines +
             " sale" +
             (x.lines === 1 ? "" : "s") +
@@ -131,7 +187,7 @@ function squareCard() {
             ' sold</span></span></div><div class="row" style="margin-top:8px"><select data-q="pick" data-i="' +
             i +
             '" style="width:auto;max-width:100%">' +
-            sqOptions() +
+            sqOptions(sugg[i]) +
             '</select><button data-q="match" data-i="' +
             i +
             '">Save</button></div></div>'
@@ -183,11 +239,27 @@ async function squareSync() {
   }
   await sqLoad();
 }
-async function squareMatch(i) {
-  var x = ((SQ && SQ.data && SQ.data.pending) || [])[i],
-    sel = document.querySelector('[data-q=pick][data-i="' + i + '"]'),
-    v = sel && sel.value;
-  if (!x || !v) return toast("Choose what this Square item is first.");
+// Save one match. v is "m:<id>", "p:<id>", "new" or "ignore". Returns sales recorded, or null on error.
+async function sqSaveMatch(x, v) {
+  if (v === "new") {
+    // A Square item Stockwatch doesn't have yet: add it as a product (each, Other), then match it.
+    var np = await sb
+      .from("products")
+      .insert({
+        business_id: biz.id,
+        name: x.name.replace(/\s*\([^)]*\)\s*$/, "").trim() || x.name,
+        unit: "each",
+        category: "Other",
+        min_qty: 0,
+      })
+      .select("id")
+      .single();
+    if (np.error) {
+      toast("Could not add the product: " + np.error.message);
+      return null;
+    }
+    v = "p:" + np.data.id;
+  }
   var r = await sb.rpc("sw_square_match", {
     b: biz.id,
     p_name: x.name,
@@ -195,19 +267,53 @@ async function squareMatch(i) {
     p_menu: v.indexOf("m:") === 0 ? v.slice(2) : null,
     p_ignore: v === "ignore",
   });
-  if (r.error) return toast(r.error.message);
+  if (r.error) {
+    toast(r.error.message);
+    return null;
+  }
+  return r.data || 0;
+}
+async function squareMatch(i) {
+  var x = ((SQ && SQ.data && SQ.data.pending) || [])[i],
+    sel = document.querySelector('[data-q=pick][data-i="' + i + '"]'),
+    v = sel && sel.value;
+  if (!x || !v) return toast("Choose what this Square item is first.");
+  var n = await sqSaveMatch(x, v);
+  if (n === null) return;
   toast(
     v === "ignore"
       ? "Ignoring " + x.name
-      : "Matched " +
-          x.name +
-          ". Recorded " +
-          (r.data || 0) +
-          " waiting sale" +
-          (r.data === 1 ? "" : "s") +
-          ".",
+      : "Matched " + x.name + ". Recorded " + n + " waiting sale" + (n === 1 ? "" : "s") + ".",
   );
-  if (r.data) await load();
+  await load();
+  await sqLoad();
+}
+// Save every item whose dropdown currently shows a choice (the suggestions, plus any the owner changed).
+async function squareMatchAll() {
+  var pend = (SQ && SQ.data && SQ.data.pending) || [],
+    items = 0,
+    sales = 0;
+  for (var i = 0; i < pend.length; i++) {
+    var sel = document.querySelector('[data-q=pick][data-i="' + i + '"]');
+    if (!sel || !sel.value) continue;
+    var n = await sqSaveMatch(pend[i], sel.value);
+    if (n === null) break;
+    items++;
+    sales += n;
+  }
+  if (!items) return toast("Nothing to save yet.");
+  toast(
+    "Matched " +
+      items +
+      " item" +
+      (items === 1 ? "" : "s") +
+      " and recorded " +
+      sales +
+      " waiting sale" +
+      (sales === 1 ? "" : "s") +
+      ".",
+  );
+  await load();
   await sqLoad();
 }
 async function squareDisconnect() {
@@ -233,6 +339,7 @@ $("view").addEventListener("click", async function (e) {
     if (q === "connect") await squareConnect();
     else if (q === "sync") await squareSync();
     else if (q === "match") await squareMatch(+t.dataset.i);
+    else if (q === "matchall") await squareMatchAll();
     else if (q === "disconnect") await squareDisconnect();
   } catch (x) {
     toast(x.message || "Something went wrong");
