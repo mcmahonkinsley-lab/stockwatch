@@ -1,17 +1,21 @@
-// Stockwatch morning digest.
+// Stockwatch morning digest and phone alerts.
 // Runs every hour (Supabase cron). For each business whose local time matches its chosen
-// send hour, it emails the owner what is expiring, what to order today, and price increases.
-// Signed-in users can also call it with { test: true } to get their own digest right away.
+// send hour, it emails the owner what is expiring, what to order today, and price increases,
+// and sends a short phone alert to every team member who turned alerts on for that location.
+// Signed-in users can call it with { test: true } (owner's test email) or
+// { test: true, push: true, business_id } (a test alert to their own phones).
 //
 // Secrets (Edge Functions -> Secrets):
 //   GMAIL_APP_PASSWORD  Gmail app password for the sending account (required)
 //   DIGEST_SECRET       shared secret the cron job sends in the x-digest-secret header (required)
 //   GMAIL_USER          sending Gmail address (optional, defaults below)
 //   APP_URL             link to the app (optional, defaults below)
+//   VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY  push keys for phone alerts (optional; alerts are skipped without them)
 // "Verify JWT" must be OFF for this function: it checks the cron secret or the user's token itself.
 
 import { createClient } from "npm:@supabase/supabase-js@2";
 import nodemailer from "npm:nodemailer@6";
+import webpush from "npm:web-push@3";
 
 const APP_URL = Deno.env.get("APP_URL") || "https://stockwatch-app.github.io/stockwatch/";
 const GMAIL_USER = Deno.env.get("GMAIL_USER") || "stockwatch.helper@gmail.com";
@@ -292,6 +296,30 @@ export function renderEmail(bizName: string, dg: Digest, today: string, test: bo
   lines.push(`Open Stockwatch: ${APP_URL}`);
   return { subject, html, text: lines.join("\n") };
 }
+// Phone alert text for one subscription, or null when nothing it asked about needs attention.
+export function pushText(
+  bizName: string,
+  dg: Digest,
+  prefs: { expiry?: boolean; reorder?: boolean; price?: boolean } | null,
+): { title: string; body: string } | null {
+  const p = prefs || { expiry: true, reorder: true, price: false };
+  const list = (names: string[]) => names.slice(0, 3).join(", ") + (names.length > 3 ? ` +${names.length - 3} more` : "");
+  const parts: string[] = [];
+  if (p.expiry && dg.expiring.length) {
+    const expired = dg.expiring.filter((x) => x.days < 0).length;
+    parts.push(
+      (expired ? `${expired} expired` + (dg.expiring.length > expired ? `, ${dg.expiring.length - expired} expiring` : "") : `${dg.expiring.length} expiring`) +
+        ": " +
+        list(dg.expiring.map((x) => x.name)),
+    );
+  }
+  if (p.reorder && dg.reorder.length) parts.push("Order today: " + list(dg.reorder.map((x) => x.name)));
+  if (p.price && dg.prices.length)
+    parts.push("Price up: " + list(dg.prices.map((x) => `${x.name} +${x.pct}%`)));
+  if (!parts.length) return null;
+  const body = parts.join(". ") + ".";
+  return { title: `Stockwatch · ${bizName}`, body: body.length > 180 ? body.slice(0, 177) + "…" : body };
+}
 // --- digest logic end ---
 
 type Settings = {
@@ -303,28 +331,57 @@ type Settings = {
   last_sent_on: string | null;
   last_test_at: string | null;
 };
+type Sub = {
+  id: string;
+  user_id: string;
+  business_id: string;
+  endpoint: string;
+  p256dh: string;
+  auth: string;
+  prefs: { expiry?: boolean; reorder?: boolean; price?: boolean } | null;
+  last_sent_on: string | null;
+};
+
+const VAPID_PUBLIC = Deno.env.get("VAPID_PUBLIC_KEY") || "";
+const VAPID_PRIVATE = Deno.env.get("VAPID_PRIVATE_KEY") || "";
+const pushReady = !!(VAPID_PUBLIC && VAPID_PRIVATE);
+if (pushReady) webpush.setVapidDetails("mailto:" + GMAIL_USER, VAPID_PUBLIC, VAPID_PRIVATE);
+
+// Send one phone alert. Returns "gone" when the phone has unsubscribed, so the row can be removed.
+async function sendPush(sub: Sub, payload: { title: string; body: string; url?: string; tag?: string }) {
+  try {
+    await webpush.sendNotification(
+      { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
+      JSON.stringify({ url: APP_URL, ...payload }),
+      { TTL: 6 * 3600 },
+    );
+    return "sent";
+  } catch (e) {
+    const code = (e as { statusCode?: number }).statusCode;
+    if (code === 404 || code === 410) return "gone";
+    throw e;
+  }
+}
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   try {
-    const admin = createClient(
-      Deno.env.get("SUPABASE_URL")!,
-      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
-      {
-        auth: { persistSession: false },
-      },
-    );
-    const pass = Deno.env.get("GMAIL_APP_PASSWORD");
-    if (!pass) return json({ error: "The GMAIL_APP_PASSWORD secret is missing in Supabase." }, 500);
-    const mailer = nodemailer.createTransport({
-      host: "smtp.gmail.com",
-      port: 465,
-      secure: true,
-      auth: { user: GMAIL_USER, pass: pass.replace(/\s+/g, "") },
+    const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
+      auth: { persistSession: false },
     });
+    const pass = Deno.env.get("GMAIL_APP_PASSWORD");
+    const mailer = pass
+      ? nodemailer.createTransport({
+          host: "smtp.gmail.com",
+          port: 465,
+          secure: true,
+          auth: { user: GMAIL_USER, pass: pass.replace(/\s+/g, "") },
+        })
+      : null;
 
     const secret = Deno.env.get("DIGEST_SECRET");
     const isCron = !!secret && req.headers.get("x-digest-secret") === secret;
+    const body = await req.json().catch(() => ({}));
     const now = new Date();
 
     let businesses: { id: string; name: string; owner_id: string }[] = [];
@@ -337,31 +394,47 @@ Deno.serve(async (req) => {
       const token = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
       const { data } = token ? await admin.auth.getUser(token) : { data: { user: null } };
       if (!data.user) return json({ error: "Please sign in again." }, 401);
-      const r = await admin
-        .from("businesses")
-        .select("id,name,owner_id")
-        .eq("owner_id", data.user.id)
-        .limit(1);
+
+      // Test phone alert: any team member, for a location they can open, to their own phones.
+      if (body.push) {
+        if (!pushReady) return json({ error: "Phone alerts aren't set up yet: add the VAPID keys in Supabase secrets." }, 500);
+        const b = await admin.from("businesses").select("id,name,owner_id").eq("id", String(body.business_id || "")).maybeSingle();
+        if (b.error || !b.data) return json({ error: "Location not found." }, 404);
+        if (b.data.owner_id !== data.user.id) {
+          const m = await admin.from("memberships").select("id").eq("business_id", b.data.id).eq("user_id", data.user.id).maybeSingle();
+          if (!m.data) return json({ error: "You don't have access to this location." }, 403);
+        }
+        const subs = await admin.from("push_subscriptions").select("*").eq("business_id", b.data.id).eq("user_id", data.user.id);
+        if (subs.error) return json({ error: "Run the phone alerts SQL first: " + subs.error.message }, 500);
+        if (!subs.data?.length) return json({ error: "Turn on alerts on this phone first." }, 404);
+        let sent = 0;
+        for (const s of subs.data as Sub[]) {
+          const r = await sendPush(s, { title: "Stockwatch · " + b.data.name, body: "Phone alerts are working. You'll get one each morning when something needs attention.", tag: "test" });
+          if (r === "gone") await admin.from("push_subscriptions").delete().eq("id", s.id);
+          else sent++;
+        }
+        return sent ? json({ sent }) : json({ error: "This phone's alert permission expired. Turn alerts off and on again." }, 410);
+      }
+
+      // Test email: the owner's own (first) location.
+      const r = await admin.from("businesses").select("id,name,owner_id").eq("owner_id", data.user.id).limit(1);
       if (r.error) throw r.error;
       if (!r.data?.length) return json({ error: "No business found for this account." }, 404);
       businesses = r.data;
       test = true;
     }
+    if (test && !mailer) return json({ error: "The GMAIL_APP_PASSWORD secret is missing in Supabase." }, 500);
 
-    const sr = await admin
-      .from("alert_settings")
-      .select("*")
-      .in(
-        "business_id",
-        businesses.map((b) => b.id),
-      );
-    if (sr.error)
-      throw new Error(
-        "Could not read alert_settings (did you run the setup SQL?): " + sr.error.message,
-      );
+    const ids = businesses.map((b) => b.id);
+    const sr = await admin.from("alert_settings").select("*").in("business_id", ids);
+    if (sr.error) throw new Error("Could not read alert_settings (did you run the setup SQL?): " + sr.error.message);
     const settings = new Map((sr.data as Settings[]).map((s) => [s.business_id, s]));
+    // Phone subscriptions. Before the phone alerts SQL is run this table doesn't exist: just send emails.
+    const ps = isCron && pushReady ? await admin.from("push_subscriptions").select("*").in("business_id", ids) : { data: [], error: null };
+    const subsByBiz = new Map<string, Sub[]>();
+    for (const s of (ps.error ? [] : ps.data || []) as Sub[]) subsByBiz.set(s.business_id, [...(subsByBiz.get(s.business_id) || []), s]);
 
-    const result = { sent: 0, skipped: 0, errors: [] as string[] };
+    const result = { sent: 0, pushed: 0, skipped: 0, errors: [] as string[] };
     for (const b of businesses) {
       const s: Settings = settings.get(b.id) || {
         business_id: b.id,
@@ -373,18 +446,27 @@ Deno.serve(async (req) => {
         last_test_at: null,
       };
       const local = localParts(s.timezone, now);
-
+      let emailDue = true;
+      let subsDue: Sub[] = [];
       if (test) {
         if (s.last_test_at && now.getTime() - new Date(s.last_test_at).getTime() < 60_000)
           return json({ error: "You just sent a test. Please wait a minute and try again." }, 429);
-      } else if (!s.email_enabled || local.hour !== s.send_hour || s.last_sent_on === local.date) {
-        result.skipped++;
-        continue;
+      } else {
+        if (local.hour !== s.send_hour) {
+          result.skipped++;
+          continue;
+        }
+        emailDue = !!mailer && s.email_enabled && s.last_sent_on !== local.date;
+        subsDue = (subsByBiz.get(b.id) || []).filter((x) => x.last_sent_on !== local.date);
+        if (!emailDue && !subsDue.length) {
+          result.skipped++;
+          continue;
+        }
       }
 
       try {
         const since = new Date(now.getTime() - 35 * DAY).toISOString();
-        const [p, bt, mv, su, owner] = await Promise.all([
+        const [p, bt, mv, su] = await Promise.all([
           admin.from("products").select("id,name,unit,min_qty,supplier_id").eq("business_id", b.id),
           admin.from("batches").select("product_id,qty,cost,exp").eq("business_id", b.id),
           admin
@@ -394,12 +476,8 @@ Deno.serve(async (req) => {
             .gte("created_at", since)
             .limit(10000),
           admin.from("suppliers").select("id,name,lead_days").eq("business_id", b.id),
-          admin.auth.admin.getUserById(b.owner_id),
         ]);
         for (const r of [p, bt, mv, su]) if (r.error) throw r.error;
-        const to = owner.data?.user?.email;
-        if (!to) throw new Error("owner has no email");
-
         const dg = buildDigest({
           products: p.data as Product[],
           batches: bt.data as Batch[],
@@ -409,21 +487,36 @@ Deno.serve(async (req) => {
           now: now.getTime(),
         });
 
+        // Phone alerts: each phone gets only what it asked for, and nothing on a quiet day.
+        for (const sub of subsDue) {
+          try {
+            const msg = pushText(b.name, dg, sub.prefs);
+            if (msg) {
+              const r = await sendPush(sub, { ...msg, tag: "morning-" + local.date });
+              if (r === "gone") {
+                await admin.from("push_subscriptions").delete().eq("id", sub.id);
+                continue;
+              }
+              result.pushed++;
+            }
+            await admin.from("push_subscriptions").update({ last_sent_on: local.date }).eq("id", sub.id);
+          } catch (e) {
+            result.errors.push("push: " + String((e as Error).message || e).slice(0, 120));
+          }
+        }
+
+        if (!emailDue) continue;
         const mark = test ? { last_test_at: now.toISOString() } : { last_sent_on: local.date };
         if (!test && s.only_urgent && dg.urgentCount === 0) {
           await admin.from("alert_settings").upsert({ business_id: b.id, ...mark });
           result.skipped++;
           continue;
         }
-
+        const owner = await admin.auth.admin.getUserById(b.owner_id);
+        const to = owner.data?.user?.email;
+        if (!to) throw new Error("owner has no email");
         const mail = renderEmail(b.name, dg, local.date, test);
-        await mailer.sendMail({
-          from: `"Stockwatch" <${GMAIL_USER}>`,
-          to,
-          subject: mail.subject,
-          html: mail.html,
-          text: mail.text,
-        });
+        await mailer!.sendMail({ from: `"Stockwatch" <${GMAIL_USER}>`, to, subject: mail.subject, html: mail.html, text: mail.text });
         await admin.from("alert_settings").upsert({ business_id: b.id, ...mark });
         result.sent++;
         console.log(`Sent digest to business ${b.id}: ${mail.subject}`);

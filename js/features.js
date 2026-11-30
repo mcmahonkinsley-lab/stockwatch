@@ -947,6 +947,7 @@ function V_more() {
     esc(user.email) +
     '</span></p><div class="row"><button data-a="go" data-id="menu">Menu &amp; recipes</button><button data-a="go" data-id="waste">Waste log</button><button data-a="exp">Export stock to CSV</button><button class="bad" data-a="out">Sign out</button></div></div><p class="mut">Team members and multiple locations are coming next.</p><div class="card" style="margin-top:12px"><b>AI connection</b><p class="mut" style="margin:2px 0 8px">Checks that the AI function is reachable and answering. Imports still work without it.</p><button data-a="aitest">Test AI connection</button><div id="aitest" style="margin-top:8px"></div></div>' +
     roleCard() +
+    pushCard() +
     locationsCard() +
     (ROLE === "owner" ? alertsCard() : "") +
     teamCard() +

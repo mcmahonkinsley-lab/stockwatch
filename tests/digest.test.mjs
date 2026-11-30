@@ -17,7 +17,7 @@ const code =
 const js = (await transform(code, { loader: "ts", format: "esm" })).code;
 const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "sw-digest-")), "digest.mjs");
 fs.writeFileSync(file, js);
-const { buildDigest, renderEmail, localParts } = await import(pathToFileURL(file).href);
+const { buildDigest, renderEmail, localParts, pushText } = await import(pathToFileURL(file).href);
 
 const now = Date.UTC(2026, 10, 29, 13, 0, 0); // 7:00 am in Chicago
 const today = "2026-11-29";
@@ -125,4 +125,37 @@ test("time zones decide the local send hour", () => {
   });
   assert.equal(localParts("Asia/Tokyo", new Date(now)).hour, 22);
   assert.equal(localParts("Not/AZone", new Date(now)).tz, "America/Chicago");
+});
+
+test("phone alert text follows each phone's choices", () => {
+  const all = pushText("Downtown", dg, { expiry: true, reorder: true, price: true });
+  assert.equal(all.title, "Stockwatch · Downtown");
+  assert.match(all.body, /^1 expired, 1 expiring: Romaine, Whole milk\. Order today: /);
+  assert.match(all.body, /Price up: Flour \+25%\.$/);
+  const onlyOrders = pushText("Downtown", dg, { expiry: false, reorder: true, price: false });
+  assert.doesNotMatch(onlyOrders.body, /expir/);
+  assert.equal(
+    pushText("Downtown", dg, { expiry: false, reorder: false, price: false }),
+    null,
+    "nothing chosen, nothing sent",
+  );
+  const quiet = buildDigest({
+    products: [products[2]],
+    batches: [batches[2]],
+    moves: [],
+    suppliers,
+    today,
+    now,
+  });
+  assert.equal(
+    pushText("Downtown", quiet, { expiry: true, reorder: true }),
+    null,
+    "no alert on a quiet day",
+  );
+  const many = {
+    expiring: [],
+    reorder: "ABCDEFG".split("").map((c) => ({ name: "Item " + c })),
+    prices: [],
+  };
+  assert.match(pushText("X", many, { reorder: true }).body, /Item A, Item B, Item C \+4 more/);
 });
