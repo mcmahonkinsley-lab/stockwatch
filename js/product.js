@@ -60,20 +60,22 @@ function V_product() {
       "On hand" + (p.min_qty > 0 ? " · minimum " + num(p.min_qty) : ""),
       lw ? "var(--red)" : "",
     ) +
-    stat(money(val), "Stock value") +
+    (can("costs") ? stat(money(val), "Stock value") : "") +
     stat(
       perWeek > 0 ? num(perWeek) + " " + esc(p.unit) : "–",
       perWeek > 0
         ? "Used per week" + (left !== null ? " · about " + left + " days left" : "")
         : "No usage logged yet",
     ) +
-    stat(
-      sell > 0 ? money(sell) : money(avg),
-      sell > 0
-        ? "Sell price · " + Math.round(margin * 100) + "% margin"
-        : "Average cost per " + esc(p.unit),
-      margin !== null && margin < 0.3 ? "var(--gold)" : "",
-    ) +
+    (can("costs")
+      ? stat(
+          sell > 0 ? money(sell) : money(avg),
+          sell > 0
+            ? "Sell price · " + Math.round(margin * 100) + "% margin"
+            : "Average cost per " + esc(p.unit),
+          margin !== null && margin < 0.3 ? "var(--gold)" : "",
+        )
+      : "") +
     "</div>";
 
   h +=
@@ -91,9 +93,9 @@ function V_product() {
     p.id +
     "'>Correct count</button><button data-a='precv' data-id='" +
     p.id +
-    "'>Receive more</button><button data-a='ep' data-id='" +
-    p.id +
-    "'>Edit</button></div>";
+    "'>Receive more</button>" +
+    (can("edit") ? "<button data-a='ep' data-id='" + p.id + "'>Edit</button>" : "") +
+    "</div>";
 
   h +=
     "<h3>Batches</h3>" +
@@ -143,9 +145,16 @@ function V_product() {
                 day: "numeric",
               }) +
               (m.reason ? " · " + esc(m.reason) : "") +
+              (whoDid(m) ? " · by " + esc(whoDid(m)) : "") +
               "</span></span>" +
               '<span class="mut">' +
-              (+m.revenue ? money(m.revenue) : +m.value ? money(m.value) : "") +
+              (!can("costs")
+                ? ""
+                : +m.revenue
+                  ? money(m.revenue)
+                  : +m.value
+                    ? money(m.value)
+                    : "") +
               "</span></div>"
             );
           })

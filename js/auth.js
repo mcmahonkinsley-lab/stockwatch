@@ -46,7 +46,13 @@ function showReset() {
 async function enter(u) {
   user = u;
   try {
-    var r = await sb.from("businesses").select("id,name").eq("owner_id", u.id).order("name");
+    // Link any team invites waiting for this email (js/team.js), then load every location this
+    // person owns or works at. Before the staff SQL is run, both quietly fall back to owner-only.
+    await sb.rpc("accept_invites").then(
+      function () {},
+      function () {},
+    );
+    var r = await loadMyLocations(u);
     if (r.error) {
       showScreen("signin");
       msg("Could not load your business: " + r.error.message);
@@ -60,6 +66,7 @@ async function enter(u) {
           return b.id === lastBizId();
         }) || BIZS[0];
       rememberBiz(biz.id);
+      ROLE = biz.role;
       showApp();
       $("view").innerHTML = '<p class="mut">Loading your stock…</p>';
       await load();
@@ -116,6 +123,8 @@ $("bsave").onclick = function () {
       .single();
     if (r.error) return msg(r.error.message);
     biz = r.data;
+    biz.role = "owner";
+    ROLE = "owner";
     BIZS = [biz];
     view = "welcome"; // first-run setup (js/onboard.js)
     OB = null;

@@ -213,13 +213,14 @@ function V_today() {
     '<div class="grid" style="margin-top:14px">' +
     stat(ug.length, "Products expired or expiring in 3 days", ug.length ? "var(--red)" : "") +
     stat(lowN, "Items low on stock", lowN ? "var(--red)" : "") +
-    stat(
-      money(wv),
-      "Thrown away, last 30 days" +
-        (wv ? " · about " + money((wv * 365) / 30) + " a year at this pace" : ""),
-      wv ? "var(--gold)" : "",
-    ) +
-    stat(money(sv), "Stock on hand") +
+    (can("costs")
+      ? stat(
+          money(wv),
+          "Thrown away, last 30 days" +
+            (wv ? " · about " + money((wv * 365) / 30) + " a year at this pace" : ""),
+          wv ? "var(--gold)" : "",
+        ) + stat(money(sv), "Stock on hand")
+      : "") +
     "</div>";
   var expVal = expd.reduce(function (a, b) {
     return a + b.qty * b.cost;
@@ -1536,6 +1537,7 @@ function V_insights() {
             " " +
             num(m.qty) +
             (m.reason ? " · " + esc(m.reason) : "") +
+            (whoDid(m) ? " · by " + esc(whoDid(m)) : "") +
             '</span></span><span class="mut">' +
             (+m.revenue ? money(m.revenue) + " · " : "") +
             ago(m.created_at) +

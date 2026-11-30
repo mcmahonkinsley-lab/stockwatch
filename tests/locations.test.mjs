@@ -6,7 +6,9 @@ import { loadApp, loadSample, show, tick, plain } from "./helpers.mjs";
 async function twoLocations() {
   const app = await loadApp();
   const w = loadSample(app);
-  w.eval('BIZS = [{ id: "b1", name: "Downtown" }, { id: "b2", name: "Airport" }]; biz = BIZS[0];');
+  w.eval(
+    'BIZS = [{ id: "b1", name: "Downtown", role: "owner" }, { id: "b2", name: "Airport", role: "owner" }]; biz = BIZS[0];',
+  );
   return { app, w };
 }
 

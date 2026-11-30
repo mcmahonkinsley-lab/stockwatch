@@ -66,7 +66,7 @@ async function load() {
   MING = r[5].data;
   DEC = r[6].data;
   ALERTS = r[7].data;
-  if (ALERTS === null) {
+  if (ALERTS === null && ROLE === "owner") {
     // First visit since morning emails launched: create default settings in the user's time zone.
     var ins = await sb
       .from("alert_settings")
@@ -75,6 +75,8 @@ async function load() {
       .single();
     ALERTS = ins.error ? false : ins.data;
   }
+  if (ROLE !== "owner") ALERTS = null; // morning email settings are the owner's
+  TEAM = await loadTeam();
   render();
 }
 // Quick refresh after a single action (Sold 1, Throw away, receive, edits). Re-reads the small

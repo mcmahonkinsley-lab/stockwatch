@@ -34,10 +34,14 @@ function locationBar() {
         "</option>"
       );
     }).join("") +
-    '<option value="__all"' +
-    (view === "alllocs" ? " selected" : "") +
-    ">All locations</option>" +
-    '<option value="__add">+ Add location</option></select></label></div>'
+    (BIZS.some(function (b) {
+      return b.role === "owner";
+    })
+      ? '<option value="__all"' +
+        (view === "alllocs" ? " selected" : "") +
+        '>All locations</option><option value="__add">+ Add location</option>'
+      : "") +
+    "</select></label></div>"
   );
 }
 
@@ -47,6 +51,7 @@ async function switchBiz(id) {
   });
   if (!b) return;
   biz = b;
+  ROLE = b.role || "owner";
   rememberBiz(b.id);
   // Screen state belongs to the old location.
   COUNT = null;
@@ -232,7 +237,7 @@ function renameLocation(id) {
 
 // Card on the More page.
 function locationsCard() {
-  if (typeof DEMO !== "undefined" && DEMO) return "";
+  if ((typeof DEMO !== "undefined" && DEMO) || ROLE !== "owner") return "";
   return (
     '<div class="card" style="margin-top:12px"><b>Locations</b><p class="mut" style="margin:2px 0 8px">' +
     (BIZS.length > 1

@@ -34,7 +34,9 @@ var view = "today",
   ALERTS = null, // morning email settings row; false if the alert_settings table is missing
   todayAll = {}, // which Today lists are expanded ("use", "soon")
   itab = "summary", // Decisions page tab
-  BIZS = []; // every location (business) this owner has; biz is the one open now
+  BIZS = [], // every location (business) this person can open; biz is the one open now
+  ROLE = "owner", // this person's role at the open location: "owner", "manager" or "staff"
+  TEAM = []; // team members of the open location (owners only)
 var NAV = [
     ["today", "Today"],
     ["stock", "Stock"],

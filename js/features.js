@@ -946,8 +946,10 @@ function V_more() {
     '</b><br><span class="mut">' +
     esc(user.email) +
     '</span></p><div class="row"><button data-a="go" data-id="menu">Menu &amp; recipes</button><button data-a="go" data-id="waste">Waste log</button><button data-a="exp">Export stock to CSV</button><button class="bad" data-a="out">Sign out</button></div></div><p class="mut">Team members and multiple locations are coming next.</p><div class="card" style="margin-top:12px"><b>AI connection</b><p class="mut" style="margin:2px 0 8px">Checks that the AI function is reachable and answering. Imports still work without it.</p><button data-a="aitest">Test AI connection</button><div id="aitest" style="margin-top:8px"></div></div>' +
+    roleCard() +
     locationsCard() +
-    alertsCard() +
+    (ROLE === "owner" ? alertsCard() : "") +
+    teamCard() +
     installCard() +
     '<p class="mut">Stockwatch version 2026-11-29 · morning email</p>'
   );
@@ -1026,21 +1028,24 @@ async function alertTest() {
     '<b style="color:var(--sage2)">Sent.</b> Check ' + esc(user.email) + " (and your spam folder).";
 }
 function render() {
+  if (!viewAllowed(view)) view = "today"; // e.g. staff can't open Decisions
   $("nav").innerHTML =
     '<div class="brand">Stockwatch</div>' +
-    NAV.map(function (n) {
-      return (
-        "<button data-v='" +
-        n[0] +
-        "' class='" +
-        (n[0] === (view === "product" || view === "count" ? "stock" : view) ? "on" : "") +
-        "'><svg width='20' height='20' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='" +
-        IC[n[0]] +
-        "'/></svg>" +
-        n[1] +
-        "</button>"
-      );
-    }).join("");
+    navItems()
+      .map(function (n) {
+        return (
+          "<button data-v='" +
+          n[0] +
+          "' class='" +
+          (n[0] === (view === "product" || view === "count" ? "stock" : view) ? "on" : "") +
+          "'><svg width='20' height='20' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='" +
+          IC[n[0]] +
+          "'/></svg>" +
+          n[1] +
+          "</button>"
+        );
+      })
+      .join("");
   var f = {
     today: V_today,
     stock: V_stock,
