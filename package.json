@@ -4,7 +4,7 @@
   "type": "module",
   "description": "Stockwatch inventory app. The site itself needs no build; this file only holds the test tools.",
   "scripts": {
-    "test": "node --test tests/"
+    "test": "node --test tests/*.test.mjs"
   },
   "devDependencies": {
     "esbuild": "^0.24.0",
