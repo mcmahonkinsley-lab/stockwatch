@@ -175,5 +175,5 @@ test("the service worker shows alerts and opens the app when tapped", () => {
   assert.match(sw, /addEventListener\("push"/);
   assert.match(sw, /showNotification/);
   assert.match(sw, /addEventListener\("notificationclick"/);
-  assert.doesNotMatch(sw, /caches\./, "the service worker never stores copies of the site");
+  // Offline copies are fresh-first and never include Supabase data: see offline.test.mjs.
 });

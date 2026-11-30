@@ -1101,9 +1101,11 @@ function render() {
     if (view === "stock") plist();
   } catch (e) {
     console.error(e);
+    reportError("page", view + ": " + e.message, e.stack); // js/errors.js
     $("view").innerHTML =
       '<div class="card" style="border-left:4px solid var(--red)"><b>This page could not be shown.</b><p class="mut">' +
       esc(e.message) +
       "</p><button data-v='today'>Back to Today</button></div>";
   }
+  netBar(); // the "no connection" / "waiting to send" bar (js/offline.js)
 }

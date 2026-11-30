@@ -372,6 +372,10 @@ function poReceiveHtml(po) {
 async function receivePO() {
   var po = poById(PO_ID);
   if (!po) return;
+  if (offlineNow())
+    return toast(
+      "No connection. Checking a delivery against an order needs signal. You can use Receive instead; it works offline.",
+    );
   var rows = [].slice.call(document.querySelectorAll(".porow")),
     errors = [],
     added = 0;

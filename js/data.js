@@ -58,8 +58,20 @@ async function load() {
       return x;
     });
   };
+  // Changes saved while offline go first, so what loads already includes them (js/offline.js).
+  if (outboxFor().length && navigator.onLine !== false) await flushOutbox(true);
   var sd = await stockData(biz.id, null);
+  if (sd.error && isNetErr(sd.error)) {
+    // No signal: keep what's on screen, or the copy saved on this phone.
+    setOffline(true);
+    var snap = readSnapshot();
+    if (!P.length && snap && snap.biz === biz.id) useSnapshot(user && user.id);
+    render();
+    return;
+  }
   if (sd.error) return toast("Could not load: " + sd.error.message);
+  setOffline(false);
+  SNAP_AT = null;
   if (!sd.menu_items) SOFTFAIL.push("menu_items");
   var r = await Promise.all([
     { data: sd.products },
@@ -108,12 +120,14 @@ async function load() {
   TEAM = await loadTeam();
   POS = await loadPOs();
   render();
+  saveSnapshot();
 }
 // Quick refresh after a single action (Sold 1, Throw away, receive, edits). Re-reads the small
 // tables but only the newest history, instead of the full history that load() downloads.
 // Anything that backdates history (imports, a past date) or deletes history (undo) uses load().
 async function refresh() {
   if (!biz) return;
+  if (offlineNow()) return render(); // the change is already on screen and waiting to send
   if (!M.length) return load();
   var newest = 0;
   for (var i = 0; i < M.length; i++) {
@@ -168,6 +182,7 @@ async function refresh() {
   if (r[5].data) MING = r[5].data;
   if (r[6].data) DEC = r[6].data;
   render();
+  saveSnapshot();
 }
 // After an action: a quick refresh, or a full load when history was written with a past date.
 function reload(x) {
@@ -193,7 +208,15 @@ function mv(p, type, qty, value, reason, x) {
     if (!(+row.revenue > 0)) row.revenue = null;
   }
   if (!isFinite(+row.value)) row.value = null;
-  return sb.from("movements").insert(row).select("id").single();
+  if (offlineNow()) return Promise.resolve(mvOffline(row));
+  return sb
+    .from("movements")
+    .insert(row)
+    .select("id")
+    .single()
+    .then(function (r) {
+      return r && r.error && isNetErr(r.error) ? mvOffline(row) : r;
+    });
 }
 async function logSale(p, qty, type, x, deduct) {
   if (deduct) return take(p, qty, type, null, x);
@@ -220,7 +243,7 @@ async function take(p, qty, type, reason, x) {
   var ex = Object.assign({}, x || {}),
     nl = ex.noload,
     price = ex.price;
-  var rp = await sb.rpc("take_stock", {
+  var args = {
     p_product: p.id,
     p_qty: qty,
     p_type: type,
@@ -228,7 +251,15 @@ async function take(p, qty, type, reason, x) {
     p_price: price || 0,
     p_created: ex.created_at || null,
     p_menu_item: ex.menu_item_id || null,
-  });
+  };
+  take.queued = null;
+  var rp = offlineNow() ? null : await sb.rpc("take_stock", args);
+  if (!rp || (rp.error && isNetErr(rp.error))) {
+    // No signal: saved on this phone and sent later (js/offline.js).
+    takeOffline(p, qty, type, reason, args);
+    if (!nl) render();
+    return;
+  }
   if (!rp.error) {
     var o = rp.data || {};
     take.last = o.movement_id || null;
@@ -282,6 +313,7 @@ async function takeLegacy(p, qty, type, reason, x) {
 }
 async function recv(o) {
   o.unit = normUnit(o.unit);
+  if (offlineNow()) return recvNoSignal(o);
   var pre = P.find(function (x) {
     return x.name.toLowerCase() === o.name.toLowerCase();
   });
@@ -357,6 +389,10 @@ async function recv(o) {
     p_exp: o.exp || null,
     p_supplier: o.supplier || null,
   });
+  if (rr.error && isNetErr(rr.error)) {
+    setOffline(true);
+    return recvOffline(p, o);
+  }
   if (rr.error) {
     if (!RPCMISSING.test(rr.error.message || "")) throw new Error(rr.error.message);
     var r2 = await sb.from("batches").insert({
@@ -370,6 +406,35 @@ async function recv(o) {
     if (r2.error) throw new Error(r2.error.message);
     histErr(await mv(p, "received", o.qty, o.qty * (o.cost || 0), o.supplier));
   }
+}
+// Receiving with no signal: fine for products already stocked; a new product needs the database.
+function recvNoSignal(o) {
+  var p = P.find(function (x) {
+    return x.name.toLowerCase() === o.name.toLowerCase();
+  });
+  if (!p)
+    throw new Error(
+      "No connection. " +
+        o.name +
+        " is a new product, and adding one needs signal. Products you already stock can still be received.",
+    );
+  if (o.unit && p.unit && o.unit.toLowerCase() !== normUnit(p.unit).toLowerCase()) {
+    var conv = !(o.pack > 0) && packConvert(p, o.qty, o.cost, o.unit);
+    if (!conv)
+      throw new Error(
+        "No connection. " +
+          p.name +
+          " is stocked in " +
+          p.unit +
+          "; receive it in " +
+          p.unit +
+          " or try again with signal.",
+      );
+    o.qty = conv.qty;
+    o.cost = conv.cost;
+    o.unit = conv.unit;
+  }
+  recvOffline(p, o);
 }
 function normUnit(u) {
   u = String(u || "").trim();

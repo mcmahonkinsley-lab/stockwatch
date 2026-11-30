@@ -53,6 +53,7 @@ async function enter(u) {
       function () {},
     );
     var r = await loadMyLocations(u);
+    if (r.error && isNetErr(r.error) && openOffline(u.id)) return; // no signal: the copy on this phone
     if (r.error) {
       showScreen("signin");
       msg("Could not load your business: " + r.error.message);
@@ -76,6 +77,8 @@ async function enter(u) {
       msg("Add your business name to finish setup.");
     }
   } catch (e) {
+    if (isNetErr(e) && openOffline(u.id)) return;
+    reportError("page", "Startup: " + (e.message || e), e.stack);
     showScreen("signin");
     msg("Something went wrong loading Stockwatch: " + (e.message || e) + ". Refresh to try again.");
   }
@@ -184,9 +187,12 @@ sb.auth
   .then(function (r) {
     if (rec) return showReset();
     if (r.data && r.data.session) return enter(r.data.session.user);
+    // No signal and the sign-in couldn't be refreshed: open the copy saved on this phone.
+    if ((navigator.onLine === false || (r.error && isNetErr(r.error))) && openOffline()) return;
     showAuth();
   })
-  .catch(function () {
+  .catch(function (e) {
+    if (isNetErr(e) && openOffline()) return;
     showAuth();
   });
 sb.auth.onAuthStateChange(function (ev) {
@@ -195,6 +201,8 @@ sb.auth.onAuthStateChange(function (ev) {
     showReset();
   }
   if (ev === "SIGNED_OUT") {
+    clearSnapshot(); // don't leave the business's data on a shared phone
+    OFFLINE_START = false;
     user = biz = null;
     P = [];
     B = [];

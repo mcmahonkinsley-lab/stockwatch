@@ -455,6 +455,10 @@ $("view").addEventListener("click", async function (e) {
     COUNT = { step: "pick", vals: {}, show: false };
   } else if (c === "apply") {
     if (busy) return;
+    if (offlineNow())
+      return toast(
+        "No connection. Your count is saved on this phone; tap Apply again when you have signal.",
+      );
     busy = true;
     t.disabled = true;
     t.textContent = "Saving…";

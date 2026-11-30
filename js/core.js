@@ -135,6 +135,17 @@ function num(n) {
 }
 function toast(t, undo) {
   var e = $("toast");
+  if (typeof isNetErr === "function" && isNetErr(t)) {
+    t = friendlyError(t); // "Failed to fetch" → what to do about it
+    if (typeof netBar === "function") {
+      setOffline(true);
+      netBar();
+    }
+  } else if (
+    /could not|couldn't|went wrong|failed|error/i.test(t) &&
+    typeof reportError === "function"
+  )
+    reportError("shown", t); // an error someone actually saw on screen
   e.innerHTML =
     esc(t) +
     (undo ? " <button id='undo' style='margin-left:12px;padding:4px 12px'>Undo</button>" : "");

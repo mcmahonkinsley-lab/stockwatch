@@ -1598,8 +1598,21 @@ async function undoable(p, msg, run) {
     return Object.assign({}, b);
   });
   await run();
-  var mid = take.last;
+  var mid = take.last,
+    qid = take.queued;
   await refresh();
+  if (qid)
+    // Saved offline and not sent yet: undo just takes it back off this phone.
+    return toast(msg() + " · saved on this phone", async function () {
+      unqueue(qid);
+      B = B.filter(function (b) {
+        return b.product_id !== p.id;
+      }).concat(sn);
+      M = M.filter(function (m) {
+        return m.id !== qid;
+      });
+      saveSnapshot();
+    });
   toast(msg(), async function () {
     var u = await sb.from("batches").upsert(sn);
     if (u.error) throw u.error;
