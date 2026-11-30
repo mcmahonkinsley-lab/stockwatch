@@ -489,7 +489,7 @@ function stockRow(x) {
 }
 function V_receive() {
   return (
-    '<h2>Receive a delivery</h2><div class="card" style="margin-bottom:14px"><h3 style="margin-top:0">Paste anything</h3><p class="mut" style="margin-top:0">Paste a stock list, invoice text, or a messy spreadsheet. AI turns it into rows you can check before importing.</p><textarea id="aitxt" rows="4" placeholder="2 cases romaine, 15 lb carrots, milk x8 exp 12/2"></textarea><div class="row" style="margin-top:8px"><button class="pri" data-a="ai">Read with AI</button></div><div id="aiout" style="margin-top:10px"></div></div><form id="rf" class="card form"><datalist id="pl">' +
+    '<h2>Receive a delivery</h2><div class="card" style="margin-bottom:14px"><h3 style="margin-top:0">Scan or paste a delivery</h3><p class="mut" style="margin-top:0">Take a photo of the invoice or delivery slip, or paste a list. AI turns it into rows you can check before importing.</p><div class="row" style="margin-bottom:10px"><button class="pri" data-a="scan">Scan invoice photo</button><input id="scanf" type="file" accept="image/*" multiple hidden><span class="mut">Up to 3 pages</span></div><textarea id="aitxt" rows="3" placeholder="Or paste: 2 cases romaine, 15 lb carrots, milk x8 exp 12/2"></textarea><div class="row" style="margin-top:8px"><button data-a="ai">Read pasted text</button></div><div id="aiout" style="margin-top:10px"></div></div><form id="rf" class="card form"><datalist id="pl">' +
     P.map(function (p) {
       return "<option value='" + esc(p.name) + "'>";
     }).join("") +

@@ -519,30 +519,126 @@ async function aiRead() {
     down = (r.data && r.data.error) || (await fnErr(r)) || "unknown error";
     r = { data: { rows: FIN.parseItems(t, ld()) } };
   }
-  var rows = (r.data.rows || []).filter(function (x) {
-    return x && x.name && +x.qty > 0;
+  showAiRows(r.data.rows, down, "No items found. Try including quantities, like 2 cases romaine.");
+}
+// Shrink a photo to at most 1600 px on its longest side and re-encode as JPEG, so it uploads fast
+// and stays well under the AI services' size limits. Resolves to { data: base64, mime }.
+function shrinkPhoto(file) {
+  return new Promise(function (resolve, reject) {
+    var url = URL.createObjectURL(file),
+      img = new Image();
+    img.onload = function () {
+      var max = 1600,
+        s = Math.min(1, max / Math.max(img.width, img.height)),
+        c = document.createElement("canvas");
+      c.width = Math.round(img.width * s);
+      c.height = Math.round(img.height * s);
+      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url);
+      resolve({ data: c.toDataURL("image/jpeg", 0.82).split(",")[1], mime: "image/jpeg" });
+    };
+    img.onerror = function () {
+      URL.revokeObjectURL(url);
+      reject(new Error("That file could not be opened as a photo."));
+    };
+    img.src = url;
   });
+}
+async function aiScan(files) {
+  var o = $("aiout");
+  files = [].slice.call(files || []).filter(function (f) {
+    return /^image\//.test(f.type);
+  });
+  if (!files.length) return;
+  if (files.length > 3) {
+    o.textContent = "Pick up to 3 photos at a time (one per invoice page).";
+    return;
+  }
+  o.textContent = "Reading your invoice… this can take up to a minute.";
+  try {
+    var images = [];
+    for (var f of files) images.push(await shrinkPhoto(f));
+  } catch (e) {
+    o.textContent = e.message;
+    return;
+  }
+  var r = await sb.functions.invoke(FN, { body: { mode: "invoice", images: images, today: ld() } });
+  if (r.error || !r.data || r.data.error) {
+    o.innerHTML =
+      '<div class="card" style="border-left:4px solid var(--red)"><b>The photo could not be read.</b><br><span class="mut">' +
+      esc((r.data && r.data.error) || (await fnErr(r)) || "unknown error") +
+      " You can paste the invoice text instead, or add items by hand below.</span></div>";
+    return;
+  }
+  showAiRows(
+    r.data.rows,
+    "",
+    "No product lines were found in that photo. Try a sharper, closer picture with the whole invoice flat and well lit.",
+  );
+}
+// Use the existing product's name when an AI row clearly refers to it ("Whole Milk 1 Gal" -> "Whole milk"),
+// so a delivery adds to that product instead of creating a near-duplicate.
+function matchProduct(name) {
+  var n = String(name || "").toLowerCase();
+  if (!n) return null;
+  return (
+    P.find(function (p) {
+      return p.name.toLowerCase() === n;
+    }) ||
+    P.slice()
+      .sort(function (a, b) {
+        return b.name.length - a.name.length;
+      })
+      .find(function (p) {
+        var pn = p.name.toLowerCase();
+        return pn.length >= 4 && (n.indexOf(pn) >= 0 || pn.indexOf(n) >= 0);
+      }) ||
+    null
+  );
+}
+function showAiRows(raw, down, emptyMsg) {
+  var o = $("aiout"),
+    rows = (raw || []).filter(function (x) {
+      return x && x.name && +x.qty > 0;
+    });
   if (!rows.length) {
-    o.textContent = "No items found. Try including quantities, like 2 cases romaine.";
+    o.textContent = emptyMsg;
     return;
   }
   aiRows = rows;
+  var sup = (
+    rows.find(function (x) {
+      return x.supplier;
+    }) || {}
+  ).supplier;
   o.innerHTML =
     banner(down) +
     '<p class="mut">Check each row and fix anything wrong. A blank date means none was given.</p>' +
+    '<label style="margin-bottom:10px">Supplier for this delivery<input id="aisup" list="aisul" value="' +
+    esc(sup || "") +
+    '" placeholder="Optional"><datalist id="aisul">' +
+    SU.map(function (x) {
+      return "<option value='" + esc(x.name) + "'>";
+    }).join("") +
+    "</datalist></label>" +
     rows
       .map(function (x, i) {
         var ex = /^\d{4}-\d{2}-\d{2}$/.test(x.exp || "") ? x.exp : "",
-          cat = CATS.indexOf(x.category) >= 0 ? x.category : "Other";
+          m = matchProduct(x.name),
+          cat = m ? m.category : CATS.indexOf(x.category) >= 0 ? x.category : "Other";
         return (
           '<div class="airow form" data-i="' +
           i +
-          '" style="padding:10px;border:1px solid var(--line);border-radius:8px;margin-bottom:8px"><label>Name<input data-k="name" value="' +
-          esc(x.name) +
+          '" style="padding:10px;border:1px solid var(--line);border-radius:8px;margin-bottom:8px"><label>Name' +
+          (m
+            ? ' <span class="tag">Adds to your ' + esc(m.name) + "</span>"
+            : ' <span class="tag g">New product</span>') +
+          '<input data-k="name" value="' +
+          esc(m ? m.name : x.name) +
           '"></label><label>Qty<input data-k="qty" type="number" step="any" value="' +
           esc(x.qty) +
           '"></label><label>Unit<input data-k="unit" value="' +
-          esc(x.unit || "") +
+          esc(x.unit || (m ? m.unit : "")) +
           '"></label><label>Expires<input data-k="exp" type="date" value="' +
           ex +
           '"></label><label>Cost per unit ($)<input data-k="cost" type="number" step="0.01" value="' +
@@ -577,7 +673,7 @@ async function aiImport() {
         sell: +x.sell || 0,
         category: g("category"),
         min: +x.min || 0,
-        supplier: x.supplier || "",
+        supplier: $("aisup") ? $("aisup").value.trim() : x.supplier || "",
       });
       ok++;
     } catch (e) {

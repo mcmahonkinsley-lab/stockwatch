@@ -20,6 +20,17 @@ $("view").addEventListener("change", function (e) {
     e.target.form.price.value = pf && +pf.sell_price ? pf.sell_price : "";
     return;
   }
+  if (e.target.id === "scanf") {
+    var files = [].slice.call(e.target.files); // copy before clearing the input
+    e.target.value = ""; // let the same photo be picked again later
+    if (!busy) {
+      busy = true;
+      aiScan(files).finally(function () {
+        busy = false;
+      });
+    }
+    return;
+  }
   if (e.target.id === "al-on") {
     saveAlerts({ email_enabled: e.target.checked });
     return;
@@ -458,6 +469,8 @@ $("view").onclick = async function (e) {
       await aiTest();
     } else if (a === "altest") {
       await alertTest();
+    } else if (a === "scan") {
+      $("scanf").click();
     } else if (a === "prod") {
       openProduct(id);
     } else if (a === "pcount") {
