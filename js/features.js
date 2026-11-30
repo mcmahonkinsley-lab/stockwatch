@@ -955,10 +955,18 @@ function V_more() {
     teamCard() +
     squareCard() +
     installCard() +
-    '<p class="mut">Stockwatch version 2026-11-29 · morning email</p>'
+    '<p class="mut">Stockwatch version ' +
+    esc(appVersion()) +
+    "</p>"
   );
 }
 
+// The release stamp from index.html (scripts/bump-version.ps1), so the More page always shows the real version.
+function appVersion() {
+  var s = document.querySelector('script[src*="js/core.js"]'),
+    m = s && /[?&]v=([\w-]+)/.exec(s.getAttribute("src"));
+  return m ? m[1] : "development";
+}
 /* ---------- morning email settings ---------- */
 function browserTz() {
   try {
