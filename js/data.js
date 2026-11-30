@@ -1,87 +1,543 @@
 /* Stockwatch: loading and saving data, AI import, CSV parsing */
 /* ---------- data ---------- */
-async function allMoves(){var out=[],from=0;for(var i=0;i<20;i++){var r=await sb.from("movements").select("*").eq("business_id",biz.id).order("created_at",{ascending:false}).order("id",{ascending:true}).range(from,from+999);if(r.error)return r;out=out.concat(r.data);if(r.data.length<1000)break;from+=1000}return{data:out}}
-async function load(){
- var f=function(t){return sb.from(t).select("*").eq("business_id",biz.id)};
- SOFTFAIL=[];var soft=function(q,n){return q.then(function(x){if(x.error){SOFTFAIL.push(n);return{data:[]}}return x})};
- var r=await Promise.all([f("products"),f("batches"),allMoves(),f("suppliers"),soft(f("menu_items"),"menu_items"),soft(f("menu_ingredients"),"menu_ingredients"),soft(f("decisions"),"decisions")]);
- var e=r.find(function(x){return x.error});if(e){toast("Could not load: "+e.error.message);return}
- P=r[0].data;B=r[1].data;M=r[2].data;SU=r[3].data;MENU=r[4].data.map(function(d){return Object.assign({sell_price:+d.price||0},d)});MING=r[5].data;DEC=r[6].data;render();
+async function allMoves() {
+  var out = [],
+    from = 0;
+  for (var i = 0; i < 20; i++) {
+    var r = await sb
+      .from("movements")
+      .select("*")
+      .eq("business_id", biz.id)
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: true })
+      .range(from, from + 999);
+    if (r.error) return r;
+    out = out.concat(r.data);
+    if (r.data.length < 1000) break;
+    from += 1000;
+  }
+  return { data: out };
 }
-function mv(p,type,qty,value,reason,x){return sb.from("movements").insert(Object.assign({business_id:biz.id,product_id:p.id,product_name:p.name,type:type,qty:qty,value:value,reason:reason||null},x||{})).select("id").single()}
-async function logSale(p,qty,type,x,deduct){if(deduct)return take(p,qty,type,null,x);var ex=Object.assign({},x),pc=ex.price;delete ex.price;delete ex.noload;if(type==="sold")ex.revenue=(pc||0)*qty;histErr(await mv(p,type,qty,qty*ucost(p),null,ex));await load()}
-var RPCMISSING=/could not find the function|PGRST202|schema cache/i;
-function histErr(m){if(m&&m.error)throw new Error("Stock changed, but the history entry failed to save ("+m.error.message+"). Reload and check this product.");return m}
-async function take(p,qty,type,reason,x){
- var ex=Object.assign({},x||{}),nl=ex.noload,price=ex.price;
- var rp=await sb.rpc("take_stock",{p_product:p.id,p_qty:qty,p_type:type,p_reason:reason||null,p_price:price||0,p_created:ex.created_at||null,p_menu_item:ex.menu_item_id||null});
- if(!rp.error){var o=rp.data||{};take.last=o.movement_id||null;take.val=+o.value||0;if(take.ids&&o.movement_id)take.ids.push(o.movement_id);if(+o.taken<qty)toast("Only "+num(+o.taken)+" "+p.unit+" were in stock.");if(!nl)await load();return}
- if(!RPCMISSING.test(rp.error.message||""))throw new Error(rp.error.message);
- return takeLegacy(p,qty,type,reason,x)}
-async function takeLegacy(p,qty,type,reason,x){
- var left=qty,val=0;
- for(var b of bs(p)){if(left<=0)break;var t=Math.min(left,+b.qty);val+=t*(+b.cost||0);left-=t;
-  var r=t>=+b.qty?await sb.from("batches").delete().eq("id",b.id):await sb.from("batches").update({qty:num(+b.qty-t)}).eq("id",b.id);
-  if(r.error)throw new Error(r.error.message);
-  if(t>=+b.qty)B=B.filter(function(z){return z.id!==b.id});else b.qty=num(+b.qty-t)}
- var ex=Object.assign({},x||{}),nl=ex.noload;delete ex.noload;if(ex.price!=null){ex.revenue=ex.price*(qty-left);delete ex.price}
- take.last=null;take.val=val;if(qty-left>0){var mr=histErr(await mv(p,type,qty-left,val,reason,ex));take.last=mr.data&&mr.data.id;if(take.ids&&mr.data)take.ids.push(mr.data.id)}
- if(left>0)toast("Only "+num(qty-left)+" "+p.unit+" were in stock.");
- if(!nl)await load();
+async function load() {
+  var f = function (t) {
+    return sb.from(t).select("*").eq("business_id", biz.id);
+  };
+  SOFTFAIL = [];
+  var soft = function (q, n) {
+    return q.then(function (x) {
+      if (x.error) {
+        SOFTFAIL.push(n);
+        return { data: [] };
+      }
+      return x;
+    });
+  };
+  var r = await Promise.all([
+    f("products"),
+    f("batches"),
+    allMoves(),
+    f("suppliers"),
+    soft(f("menu_items"), "menu_items"),
+    soft(f("menu_ingredients"), "menu_ingredients"),
+    soft(f("decisions"), "decisions"),
+  ]);
+  var e = r.find(function (x) {
+    return x.error;
+  });
+  if (e) {
+    toast("Could not load: " + e.error.message);
+    return;
+  }
+  P = r[0].data;
+  B = r[1].data;
+  M = r[2].data;
+  SU = r[3].data;
+  MENU = r[4].data.map(function (d) {
+    return Object.assign({ sell_price: +d.price || 0 }, d);
+  });
+  MING = r[5].data;
+  DEC = r[6].data;
+  render();
 }
-async function recv(o){o.unit=normUnit(o.unit);
- var pre=P.find(function(x){return x.name.toLowerCase()===o.name.toLowerCase()});
- if(pre&&o.unit&&pre.unit&&o.unit.toLowerCase()!==normUnit(pre.unit).toLowerCase())throw new Error(pre.name+" is stocked in "+pre.unit+", but this row says "+o.unit+". Convert the quantity first so stock stays accurate.");
- if(o.supplier&&o.supplier.trim()&&!sid(o.supplier)){var rs=await sb.from("suppliers").insert({business_id:biz.id,name:o.supplier.trim()}).select().single();if(!rs.error)SU.push(rs.data)}
- var p=P.find(function(x){return x.name.toLowerCase()===o.name.toLowerCase()});
- if(!p){var r=await sb.from("products").insert({business_id:biz.id,name:o.name,category:o.category||"Other",unit:o.unit||"each",min_qty:o.min||0,sell_price:o.sell||0,supplier_id:sid(o.supplier)}).select().single();if(r.error)throw r.error;p=r.data;P.push(p)}
- else{var u={};if(o.min>0)u.min_qty=o.min;if(o.sell>0)u.sell_price=o.sell;if(!p.supplier_id&&sid(o.supplier))u.supplier_id=sid(o.supplier);if(o.category)u.category=o.category;if(Object.keys(u).length){await sb.from("products").update(u).eq("id",p.id)}}
- var rr=await sb.rpc("receive_stock",{p_product:p.id,p_qty:o.qty,p_cost:o.cost||0,p_exp:o.exp||null,p_supplier:o.supplier||null});
- if(rr.error){if(!RPCMISSING.test(rr.error.message||""))throw new Error(rr.error.message);var r2=await sb.from("batches").insert({business_id:biz.id,product_id:p.id,qty:o.qty,cost:o.cost||0,exp:o.exp||null,supplier:o.supplier||null});if(r2.error)throw new Error(r2.error.message);histErr(await mv(p,"received",o.qty,o.qty*(o.cost||0),o.supplier))}
+function mv(p, type, qty, value, reason, x) {
+  return sb
+    .from("movements")
+    .insert(
+      Object.assign(
+        {
+          business_id: biz.id,
+          product_id: p.id,
+          product_name: p.name,
+          type: type,
+          qty: qty,
+          value: value,
+          reason: reason || null,
+        },
+        x || {},
+      ),
+    )
+    .select("id")
+    .single();
 }
-function normUnit(u){u=String(u||"").trim();var m={lbs:"lb",pound:"lb",pounds:"lb",ounce:"oz",ounces:"oz",gallon:"gal",gallons:"gal",gals:"gal",quart:"qt",quarts:"qt",liter:"L",liters:"L",litre:"L",litres:"L",l:"L",kgs:"kg",kilogram:"kg",kilograms:"kg",gram:"g",grams:"g",ea:"each",pc:"each",pcs:"each",piece:"each",pieces:"each",cases:"case",boxes:"box",bags:"bag",bottles:"bottle",sleeves:"sleeve",doz:"dozen",dozens:"dozen"};return m[u.toLowerCase()]||u}
-function ld(){var d=new Date();return d.getFullYear()+"-"+("0"+(d.getMonth()+1)).slice(-2)+"-"+("0"+d.getDate()).slice(-2)}
-async function aiSalesRead(){
- var t=$("ast").value.trim(),o=$("asout");if(!t){o.textContent="Paste your sales first.";return}
- o.textContent="Reading your sales…";
- var r=await sb.functions.invoke(FN,{body:{mode:"sales",text:t,today:ld()}});
- var down="";if(r.error||!r.data||r.data.error){down=(r.data&&r.data.error)||await fnErr(r)||"unknown error";r={data:{rows:FIN.parseSales(t,ld())}}}
- var rows=(r.data.rows||[]).filter(function(x){return x&&x.name&&+x.qty>0});
- if(!rows.length){o.textContent="No sales found. Include item names and quantities, like Latte x 42.";return}
- var opts=function(sel){return'<option value="">Skip this row</option>'+P.map(function(p){return"<option value='"+p.id+"'"+(p.id===sel?" selected":"")+">"+esc(p.name)+"</option>"}).join("")+(MENU.length?'<optgroup label="Menu items">'+menuOpts(sel)+"</optgroup>":"")};
- o.innerHTML=banner(down)+'<p class="mut">Match each row to a product and fix anything wrong. Rows set to Skip are ignored. Nothing is saved until you click Record.</p>'+rows.map(function(x){var nm=String(x.name).toLowerCase(),m=MENU.find(function(d){return d.name.toLowerCase()===nm})||P.find(function(p){return p.name.toLowerCase()===nm})||P.find(function(p){var pn=p.name.toLowerCase();return nm.indexOf(pn)>=0||pn.indexOf(nm)>=0}),ex=/^\d{4}-\d{2}-\d{2}$/.test(x.date||"")?x.date:ld(),pc=+x.price>0?x.price:(m&&+m.sell_price?m.sell_price:"");
-  return'<div class="assrow form" style="padding:10px;border:1px solid var(--line);border-radius:8px;margin-bottom:8px"><label>'+esc(x.name)+' is<select data-k="pid">'+opts(m&&(MENU.indexOf(m)>=0?"m:"+m.id:m.id))+'</select></label><label>Qty<input data-k="qty" type="number" step="any" value="'+esc(x.qty)+'"></label><label>Price each ($)<input data-k="price" type="number" step="0.01" value="'+esc(pc)+'"></label><label>Date<input data-k="date" type="date" value="'+ex+'"></label><label>Time<input data-k="time" type="time" value="'+esc(x.time||"")+'"></label></div>'}).join("")+'<label class="row" style="font-weight:500"><input id="asded" type="checkbox" style="width:auto"> Also remove from stock</label><button class="pri" data-a="asimp" style="margin-top:8px">Record these sales</button>';
+async function logSale(p, qty, type, x, deduct) {
+  if (deduct) return take(p, qty, type, null, x);
+  var ex = Object.assign({}, x),
+    pc = ex.price;
+  delete ex.price;
+  delete ex.noload;
+  if (type === "sold") ex.revenue = (pc || 0) * qty;
+  histErr(await mv(p, type, qty, qty * ucost(p), null, ex));
+  await load();
 }
-async function aiSalesImport(){
- var rows=document.querySelectorAll(".assrow"),dd=$("asded").checked,ok=0;
- for(var row of rows){var g=function(k){return row.querySelector("[data-k='"+k+"']").value},p=prod(g("pid")),dm=g("pid").indexOf("m:")===0?ptd(g("pid")):null;if(dm&&+g("qty")>0){var xd={};if(g("date"))xd.created_at=wh(g("date"),g("time"));try{await sellDish(dm,+g("qty"),+g("price")||0,xd,dd,true);ok++}catch(e){}continue}if(!p||!(+g("qty")>0))continue;
-  var x={price:+g("price")||0};if(g("date"))x.created_at=wh(g("date"),g("time"));
-  try{if(dd){x.noload=true;await take(p,+g("qty"),"sold",null,x)}else await logSale(p,+g("qty"),"sold",x,false);ok++}catch(e){}}
- await load();toast("Recorded "+ok+" sale"+(ok===1?"":"s"));
+var RPCMISSING = /could not find the function|PGRST202|schema cache/i;
+function histErr(m) {
+  if (m && m.error)
+    throw new Error(
+      "Stock changed, but the history entry failed to save (" +
+        m.error.message +
+        "). Reload and check this product.",
+    );
+  return m;
 }
-async function fnErr(r){var e=r.error,st=e&&e.context&&e.context.status,m=e&&e.message||"";try{var j=await e.context.json();m=j.error||j.message||j.msg||m}catch(x){}
- if(st===404||/not found/i.test(m))return"The function named "+FN+" was not found in Supabase. Check its exact name under Edge Functions.";
- if(st===401||/jwt/i.test(m))return"Supabase rejected the request. Turn off Verify JWT for the function, or sign out and back in.";
- if(st===502)return"The AI provider said: "+m;
- if(!st)return"Could not reach Supabase functions ("+m+"). Check your connection.";return m||"unknown error"}
-var aiRows=[];
-async function aiRead(){
- var t=$("aitxt").value.trim(),o=$("aiout");if(!t){o.textContent="Paste a list first.";return}
- o.textContent="Reading your list…";
- var r=await sb.functions.invoke(FN,{body:{text:t,today:ld()}});
- var down="";if(r.error||!r.data||r.data.error){down=(r.data&&r.data.error)||await fnErr(r)||"unknown error";r={data:{rows:FIN.parseItems(t,ld())}}}
- var rows=(r.data.rows||[]).filter(function(x){return x&&x.name&&+x.qty>0});
- if(!rows.length){o.textContent="No items found. Try including quantities, like 2 cases romaine.";return}
- aiRows=rows;
- o.innerHTML=banner(down)+'<p class="mut">Check each row and fix anything wrong. A blank date means none was given.</p>'+rows.map(function(x,i){
-  var ex=/^\d{4}-\d{2}-\d{2}$/.test(x.exp||"")?x.exp:"",cat=CATS.indexOf(x.category)>=0?x.category:"Other";
-  return'<div class="airow form" data-i="'+i+'" style="padding:10px;border:1px solid var(--line);border-radius:8px;margin-bottom:8px"><label>Name<input data-k="name" value="'+esc(x.name)+'"></label><label>Qty<input data-k="qty" type="number" step="any" value="'+esc(x.qty)+'"></label><label>Unit<input data-k="unit" value="'+esc(x.unit||"")+'"></label><label>Expires<input data-k="exp" type="date" value="'+ex+'"></label><label>Cost per unit ($)<input data-k="cost" type="number" step="0.01" value="'+esc(+x.cost||0)+'"></label><label>Category<select data-k="category">'+CATS.map(function(c){return"<option"+(c===cat?" selected":"")+">"+c+"</option>"}).join("")+'</select></label><div><button class="bad" data-a="airm">Remove</button></div></div>'}).join("")+'<button class="pri" data-a="aiimp">Import these items</button>';
+async function take(p, qty, type, reason, x) {
+  var ex = Object.assign({}, x || {}),
+    nl = ex.noload,
+    price = ex.price;
+  var rp = await sb.rpc("take_stock", {
+    p_product: p.id,
+    p_qty: qty,
+    p_type: type,
+    p_reason: reason || null,
+    p_price: price || 0,
+    p_created: ex.created_at || null,
+    p_menu_item: ex.menu_item_id || null,
+  });
+  if (!rp.error) {
+    var o = rp.data || {};
+    take.last = o.movement_id || null;
+    take.val = +o.value || 0;
+    if (take.ids && o.movement_id) take.ids.push(o.movement_id);
+    if (+o.taken < qty) toast("Only " + num(+o.taken) + " " + p.unit + " were in stock.");
+    if (!nl) await load();
+    return;
+  }
+  if (!RPCMISSING.test(rp.error.message || "")) throw new Error(rp.error.message);
+  return takeLegacy(p, qty, type, reason, x);
 }
-async function aiImport(){
- var rows=document.querySelectorAll(".airow"),ok=0,bad=0,fe="";
- for(var row of rows){var g=function(k){return row.querySelector("[data-k='"+k+"']").value},x=aiRows[+row.dataset.i]||{};
-  try{await recv({name:g("name").trim(),qty:+g("qty"),unit:g("unit").trim(),exp:g("exp"),cost:+g("cost")||0,sell:+x.sell||0,category:g("category"),min:+x.min||0,supplier:x.supplier||""});ok++}catch(e){bad++;if(!fe)fe=e.message}}
- await load();toast("Imported "+ok+" item"+(ok===1?"":"s")+(bad?", "+bad+" failed. "+fe:""));
+async function takeLegacy(p, qty, type, reason, x) {
+  var left = qty,
+    val = 0;
+  for (var b of bs(p)) {
+    if (left <= 0) break;
+    var t = Math.min(left, +b.qty);
+    val += t * (+b.cost || 0);
+    left -= t;
+    var r =
+      t >= +b.qty
+        ? await sb.from("batches").delete().eq("id", b.id)
+        : await sb
+            .from("batches")
+            .update({ qty: num(+b.qty - t) })
+            .eq("id", b.id);
+    if (r.error) throw new Error(r.error.message);
+    if (t >= +b.qty)
+      B = B.filter(function (z) {
+        return z.id !== b.id;
+      });
+    else b.qty = num(+b.qty - t);
+  }
+  var ex = Object.assign({}, x || {}),
+    nl = ex.noload;
+  delete ex.noload;
+  if (ex.price != null) {
+    ex.revenue = ex.price * (qty - left);
+    delete ex.price;
+  }
+  take.last = null;
+  take.val = val;
+  if (qty - left > 0) {
+    var mr = histErr(await mv(p, type, qty - left, val, reason, ex));
+    take.last = mr.data && mr.data.id;
+    if (take.ids && mr.data) take.ids.push(mr.data.id);
+  }
+  if (left > 0) toast("Only " + num(qty - left) + " " + p.unit + " were in stock.");
+  if (!nl) await load();
 }
-function csv(text){return text.replace(/\r/g,"").split("\n").filter(function(l){return l.trim()}).map(function(l){var c=[],cur="",q=false;for(var i=0;i<l.length;i++){var ch=l[i];if(ch==='"'){if(q&&l[i+1]==='"'){cur+='"';i++}else q=!q}else if(ch===","&&!q){c.push(cur.trim());cur=""}else cur+=ch}c.push(cur.trim());return c})}
-function hmap(h){h=h.toLowerCase().replace(/[^a-z]/g,"");if(/^(name|item|product|description)/.test(h))return"name";if(/^(qty|quantity|count|onhand)/.test(h))return"qty";if(/^(unit|uom)/.test(h))return"unit";if(/^(exp|expir|bestby|useby)/.test(h))return"exp";if(/^(sell|retail|sale)/.test(h))return"sell";if(/^(cost|price)/.test(h))return"cost";if(/^cat/.test(h))return"category";if(/^(min|reorder|par)/.test(h))return"min";if(/^supplier|vendor/.test(h))return"supplier";return h}
+async function recv(o) {
+  o.unit = normUnit(o.unit);
+  var pre = P.find(function (x) {
+    return x.name.toLowerCase() === o.name.toLowerCase();
+  });
+  if (pre && o.unit && pre.unit && o.unit.toLowerCase() !== normUnit(pre.unit).toLowerCase())
+    throw new Error(
+      pre.name +
+        " is stocked in " +
+        pre.unit +
+        ", but this row says " +
+        o.unit +
+        ". Convert the quantity first so stock stays accurate.",
+    );
+  if (o.supplier && o.supplier.trim() && !sid(o.supplier)) {
+    var rs = await sb
+      .from("suppliers")
+      .insert({ business_id: biz.id, name: o.supplier.trim() })
+      .select()
+      .single();
+    if (!rs.error) SU.push(rs.data);
+  }
+  var p = P.find(function (x) {
+    return x.name.toLowerCase() === o.name.toLowerCase();
+  });
+  if (!p) {
+    var r = await sb
+      .from("products")
+      .insert({
+        business_id: biz.id,
+        name: o.name,
+        category: o.category || "Other",
+        unit: o.unit || "each",
+        min_qty: o.min || 0,
+        sell_price: o.sell || 0,
+        supplier_id: sid(o.supplier),
+      })
+      .select()
+      .single();
+    if (r.error) throw r.error;
+    p = r.data;
+    P.push(p);
+  } else {
+    var u = {};
+    if (o.min > 0) u.min_qty = o.min;
+    if (o.sell > 0) u.sell_price = o.sell;
+    if (!p.supplier_id && sid(o.supplier)) u.supplier_id = sid(o.supplier);
+    if (o.category) u.category = o.category;
+    if (Object.keys(u).length) {
+      await sb.from("products").update(u).eq("id", p.id);
+    }
+  }
+  var rr = await sb.rpc("receive_stock", {
+    p_product: p.id,
+    p_qty: o.qty,
+    p_cost: o.cost || 0,
+    p_exp: o.exp || null,
+    p_supplier: o.supplier || null,
+  });
+  if (rr.error) {
+    if (!RPCMISSING.test(rr.error.message || "")) throw new Error(rr.error.message);
+    var r2 = await sb
+      .from("batches")
+      .insert({
+        business_id: biz.id,
+        product_id: p.id,
+        qty: o.qty,
+        cost: o.cost || 0,
+        exp: o.exp || null,
+        supplier: o.supplier || null,
+      });
+    if (r2.error) throw new Error(r2.error.message);
+    histErr(await mv(p, "received", o.qty, o.qty * (o.cost || 0), o.supplier));
+  }
+}
+function normUnit(u) {
+  u = String(u || "").trim();
+  var m = {
+    lbs: "lb",
+    pound: "lb",
+    pounds: "lb",
+    ounce: "oz",
+    ounces: "oz",
+    gallon: "gal",
+    gallons: "gal",
+    gals: "gal",
+    quart: "qt",
+    quarts: "qt",
+    liter: "L",
+    liters: "L",
+    litre: "L",
+    litres: "L",
+    l: "L",
+    kgs: "kg",
+    kilogram: "kg",
+    kilograms: "kg",
+    gram: "g",
+    grams: "g",
+    ea: "each",
+    pc: "each",
+    pcs: "each",
+    piece: "each",
+    pieces: "each",
+    cases: "case",
+    boxes: "box",
+    bags: "bag",
+    bottles: "bottle",
+    sleeves: "sleeve",
+    doz: "dozen",
+    dozens: "dozen",
+  };
+  return m[u.toLowerCase()] || u;
+}
+function ld() {
+  var d = new Date();
+  return (
+    d.getFullYear() +
+    "-" +
+    ("0" + (d.getMonth() + 1)).slice(-2) +
+    "-" +
+    ("0" + d.getDate()).slice(-2)
+  );
+}
+async function aiSalesRead() {
+  var t = $("ast").value.trim(),
+    o = $("asout");
+  if (!t) {
+    o.textContent = "Paste your sales first.";
+    return;
+  }
+  o.textContent = "Reading your sales…";
+  var r = await sb.functions.invoke(FN, { body: { mode: "sales", text: t, today: ld() } });
+  var down = "";
+  if (r.error || !r.data || r.data.error) {
+    down = (r.data && r.data.error) || (await fnErr(r)) || "unknown error";
+    r = { data: { rows: FIN.parseSales(t, ld()) } };
+  }
+  var rows = (r.data.rows || []).filter(function (x) {
+    return x && x.name && +x.qty > 0;
+  });
+  if (!rows.length) {
+    o.textContent = "No sales found. Include item names and quantities, like Latte x 42.";
+    return;
+  }
+  var opts = function (sel) {
+    return (
+      '<option value="">Skip this row</option>' +
+      P.map(function (p) {
+        return (
+          "<option value='" +
+          p.id +
+          "'" +
+          (p.id === sel ? " selected" : "") +
+          ">" +
+          esc(p.name) +
+          "</option>"
+        );
+      }).join("") +
+      (MENU.length ? '<optgroup label="Menu items">' + menuOpts(sel) + "</optgroup>" : "")
+    );
+  };
+  o.innerHTML =
+    banner(down) +
+    '<p class="mut">Match each row to a product and fix anything wrong. Rows set to Skip are ignored. Nothing is saved until you click Record.</p>' +
+    rows
+      .map(function (x) {
+        var nm = String(x.name).toLowerCase(),
+          m =
+            MENU.find(function (d) {
+              return d.name.toLowerCase() === nm;
+            }) ||
+            P.find(function (p) {
+              return p.name.toLowerCase() === nm;
+            }) ||
+            P.find(function (p) {
+              var pn = p.name.toLowerCase();
+              return nm.indexOf(pn) >= 0 || pn.indexOf(nm) >= 0;
+            }),
+          ex = /^\d{4}-\d{2}-\d{2}$/.test(x.date || "") ? x.date : ld(),
+          pc = +x.price > 0 ? x.price : m && +m.sell_price ? m.sell_price : "";
+        return (
+          '<div class="assrow form" style="padding:10px;border:1px solid var(--line);border-radius:8px;margin-bottom:8px"><label>' +
+          esc(x.name) +
+          ' is<select data-k="pid">' +
+          opts(m && (MENU.indexOf(m) >= 0 ? "m:" + m.id : m.id)) +
+          '</select></label><label>Qty<input data-k="qty" type="number" step="any" value="' +
+          esc(x.qty) +
+          '"></label><label>Price each ($)<input data-k="price" type="number" step="0.01" value="' +
+          esc(pc) +
+          '"></label><label>Date<input data-k="date" type="date" value="' +
+          ex +
+          '"></label><label>Time<input data-k="time" type="time" value="' +
+          esc(x.time || "") +
+          '"></label></div>'
+        );
+      })
+      .join("") +
+    '<label class="row" style="font-weight:500"><input id="asded" type="checkbox" style="width:auto"> Also remove from stock</label><button class="pri" data-a="asimp" style="margin-top:8px">Record these sales</button>';
+}
+async function aiSalesImport() {
+  var rows = document.querySelectorAll(".assrow"),
+    dd = $("asded").checked,
+    ok = 0;
+  for (var row of rows) {
+    var g = function (k) {
+        return row.querySelector("[data-k='" + k + "']").value;
+      },
+      p = prod(g("pid")),
+      dm = g("pid").indexOf("m:") === 0 ? ptd(g("pid")) : null;
+    if (dm && +g("qty") > 0) {
+      var xd = {};
+      if (g("date")) xd.created_at = wh(g("date"), g("time"));
+      try {
+        await sellDish(dm, +g("qty"), +g("price") || 0, xd, dd, true);
+        ok++;
+      } catch (e) {}
+      continue;
+    }
+    if (!p || !(+g("qty") > 0)) continue;
+    var x = { price: +g("price") || 0 };
+    if (g("date")) x.created_at = wh(g("date"), g("time"));
+    try {
+      if (dd) {
+        x.noload = true;
+        await take(p, +g("qty"), "sold", null, x);
+      } else await logSale(p, +g("qty"), "sold", x, false);
+      ok++;
+    } catch (e) {}
+  }
+  await load();
+  toast("Recorded " + ok + " sale" + (ok === 1 ? "" : "s"));
+}
+async function fnErr(r) {
+  var e = r.error,
+    st = e && e.context && e.context.status,
+    m = (e && e.message) || "";
+  try {
+    var j = await e.context.json();
+    m = j.error || j.message || j.msg || m;
+  } catch (x) {}
+  if (st === 404 || /not found/i.test(m))
+    return (
+      "The function named " +
+      FN +
+      " was not found in Supabase. Check its exact name under Edge Functions."
+    );
+  if (st === 401 || /jwt/i.test(m))
+    return "Supabase rejected the request. Turn off Verify JWT for the function, or sign out and back in.";
+  if (st === 502) return "The AI provider said: " + m;
+  if (!st) return "Could not reach Supabase functions (" + m + "). Check your connection.";
+  return m || "unknown error";
+}
+var aiRows = [];
+async function aiRead() {
+  var t = $("aitxt").value.trim(),
+    o = $("aiout");
+  if (!t) {
+    o.textContent = "Paste a list first.";
+    return;
+  }
+  o.textContent = "Reading your list…";
+  var r = await sb.functions.invoke(FN, { body: { text: t, today: ld() } });
+  var down = "";
+  if (r.error || !r.data || r.data.error) {
+    down = (r.data && r.data.error) || (await fnErr(r)) || "unknown error";
+    r = { data: { rows: FIN.parseItems(t, ld()) } };
+  }
+  var rows = (r.data.rows || []).filter(function (x) {
+    return x && x.name && +x.qty > 0;
+  });
+  if (!rows.length) {
+    o.textContent = "No items found. Try including quantities, like 2 cases romaine.";
+    return;
+  }
+  aiRows = rows;
+  o.innerHTML =
+    banner(down) +
+    '<p class="mut">Check each row and fix anything wrong. A blank date means none was given.</p>' +
+    rows
+      .map(function (x, i) {
+        var ex = /^\d{4}-\d{2}-\d{2}$/.test(x.exp || "") ? x.exp : "",
+          cat = CATS.indexOf(x.category) >= 0 ? x.category : "Other";
+        return (
+          '<div class="airow form" data-i="' +
+          i +
+          '" style="padding:10px;border:1px solid var(--line);border-radius:8px;margin-bottom:8px"><label>Name<input data-k="name" value="' +
+          esc(x.name) +
+          '"></label><label>Qty<input data-k="qty" type="number" step="any" value="' +
+          esc(x.qty) +
+          '"></label><label>Unit<input data-k="unit" value="' +
+          esc(x.unit || "") +
+          '"></label><label>Expires<input data-k="exp" type="date" value="' +
+          ex +
+          '"></label><label>Cost per unit ($)<input data-k="cost" type="number" step="0.01" value="' +
+          esc(+x.cost || 0) +
+          '"></label><label>Category<select data-k="category">' +
+          CATS.map(function (c) {
+            return "<option" + (c === cat ? " selected" : "") + ">" + c + "</option>";
+          }).join("") +
+          '</select></label><div><button class="bad" data-a="airm">Remove</button></div></div>'
+        );
+      })
+      .join("") +
+    '<button class="pri" data-a="aiimp">Import these items</button>';
+}
+async function aiImport() {
+  var rows = document.querySelectorAll(".airow"),
+    ok = 0,
+    bad = 0,
+    fe = "";
+  for (var row of rows) {
+    var g = function (k) {
+        return row.querySelector("[data-k='" + k + "']").value;
+      },
+      x = aiRows[+row.dataset.i] || {};
+    try {
+      await recv({
+        name: g("name").trim(),
+        qty: +g("qty"),
+        unit: g("unit").trim(),
+        exp: g("exp"),
+        cost: +g("cost") || 0,
+        sell: +x.sell || 0,
+        category: g("category"),
+        min: +x.min || 0,
+        supplier: x.supplier || "",
+      });
+      ok++;
+    } catch (e) {
+      bad++;
+      if (!fe) fe = e.message;
+    }
+  }
+  await load();
+  toast(
+    "Imported " + ok + " item" + (ok === 1 ? "" : "s") + (bad ? ", " + bad + " failed. " + fe : ""),
+  );
+}
+function csv(text) {
+  return text
+    .replace(/\r/g, "")
+    .split("\n")
+    .filter(function (l) {
+      return l.trim();
+    })
+    .map(function (l) {
+      var c = [],
+        cur = "",
+        q = false;
+      for (var i = 0; i < l.length; i++) {
+        var ch = l[i];
+        if (ch === '"') {
+          if (q && l[i + 1] === '"') {
+            cur += '"';
+            i++;
+          } else q = !q;
+        } else if (ch === "," && !q) {
+          c.push(cur.trim());
+          cur = "";
+        } else cur += ch;
+      }
+      c.push(cur.trim());
+      return c;
+    });
+}
+function hmap(h) {
+  h = h.toLowerCase().replace(/[^a-z]/g, "");
+  if (/^(name|item|product|description)/.test(h)) return "name";
+  if (/^(qty|quantity|count|onhand)/.test(h)) return "qty";
+  if (/^(unit|uom)/.test(h)) return "unit";
+  if (/^(exp|expir|bestby|useby)/.test(h)) return "exp";
+  if (/^(sell|retail|sale)/.test(h)) return "sell";
+  if (/^(cost|price)/.test(h)) return "cost";
+  if (/^cat/.test(h)) return "category";
+  if (/^(min|reorder|par)/.test(h)) return "min";
+  if (/^supplier|vendor/.test(h)) return "supplier";
+  return h;
+}

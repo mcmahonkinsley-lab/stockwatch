@@ -1,46 +1,66 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#46634e">
-<title>Stockwatch</title>
-<link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="icon-192.png">
-<link rel="apple-touch-icon" href="apple-touch-icon.png">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Stockwatch">
-<link rel="stylesheet" href="styles.css">
-</head>
-<body>
-<div id="auth">
- <h1 style="font-size:34px;margin-bottom:6px">Stockwatch</h1>
- <p class="mut" id="amsg">Sign in to see what to use, discount, and reorder today.</p>
- <div class="card" id="aform">
-  <label>Email<input id="em" type="email" autocomplete="email"></label>
-  <label style="margin-top:10px">Password<input id="pw" type="password" autocomplete="current-password"></label>
-  <div class="row" style="margin-top:12px"><button class="pri" id="si">Sign in</button><button id="su">Create account</button></div><p style="margin:10px 0 0"><a href="#" id="fp" class="mut">Forgot password?</a></p>
- </div>
- <div class="card" id="rform" hidden><label>New password<input id="rpw" type="password" autocomplete="new-password" placeholder="At least 6 characters"></label><div class="row" style="margin-top:12px"><button class="pri" id="rsave">Save new password</button></div></div>
- <div class="card" id="bform" hidden>
-  <label>Business name<input id="bn" placeholder="Maple Street Café"></label>
-  <div class="row" style="margin-top:12px"><button class="pri" id="bsave">Save business</button></div>
- </div>
-</div>
-<div id="shell">
- <nav id="nav"></nav>
- <main id="main"><div id="view"></div></main>
-</div>
-<dialog id="dlg"><form id="dform" method="dialog"></form></dialog>
-<div id="toast"></div>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="js/core.js"></script>
-<script src="js/data.js"></script>
-<script src="js/views.js"></script>
-<script src="js/finance.js"></script>
-<script src="js/features.js"></script>
-<script src="js/events.js"></script>
-<script src="js/auth.js"></script>
-<script>if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js")</script>
-</body>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#46634e" />
+    <title>Stockwatch</title>
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="icon" href="icon-192.png" />
+    <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Stockwatch" />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div id="auth">
+      <h1 style="font-size: 34px; margin-bottom: 6px">Stockwatch</h1>
+      <p class="mut" id="amsg">Sign in to see what to use, discount, and reorder today.</p>
+      <div class="card" id="aform">
+        <label>Email<input id="em" type="email" autocomplete="email" /></label>
+        <label style="margin-top: 10px"
+          >Password<input id="pw" type="password" autocomplete="current-password"
+        /></label>
+        <div class="row" style="margin-top: 12px">
+          <button class="pri" id="si">Sign in</button><button id="su">Create account</button>
+        </div>
+        <p style="margin: 10px 0 0"><a href="#" id="fp" class="mut">Forgot password?</a></p>
+      </div>
+      <div class="card" id="rform" hidden>
+        <label
+          >New password<input
+            id="rpw"
+            type="password"
+            autocomplete="new-password"
+            placeholder="At least 6 characters"
+        /></label>
+        <div class="row" style="margin-top: 12px">
+          <button class="pri" id="rsave">Save new password</button>
+        </div>
+      </div>
+      <div class="card" id="bform" hidden>
+        <label>Business name<input id="bn" placeholder="Maple Street Café" /></label>
+        <div class="row" style="margin-top: 12px">
+          <button class="pri" id="bsave">Save business</button>
+        </div>
+      </div>
+    </div>
+    <div id="shell">
+      <nav id="nav"></nav>
+      <main id="main"><div id="view"></div></main>
+    </div>
+    <dialog id="dlg"><form id="dform" method="dialog"></form></dialog>
+    <div id="toast"></div>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="js/core.js"></script>
+    <script src="js/data.js"></script>
+    <script src="js/views.js"></script>
+    <script src="js/finance.js"></script>
+    <script src="js/features.js"></script>
+    <script src="js/events.js"></script>
+    <script src="js/auth.js"></script>
+    <script>
+      if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
+    </script>
+  </body>
 </html>
