@@ -1,0 +1,25 @@
+# Stockwatch tests
+
+The tests load the real app (`index.html` and every file in `js/`) into a simulated browser with a
+**fake database**, so they never touch real data. The morning email tests use the logic straight from
+`supabase/functions/morning-digest/index.ts`.
+
+Run them on this computer:
+
+```
+npm test
+```
+
+GitHub also runs them on every push (`.github/workflows/test.yml`). A red X next to a commit on GitHub
+means a test failed; open the **Actions** tab to see which one.
+
+| File | Covers |
+| --- | --- |
+| `basics.test.mjs` | money format, units and invoice shorthand, pack sizes, the pasted-list reader, product matching, estimated expiry |
+| `screens.test.mjs` | every screen and Decisions tab renders, empty-business screens, sign-in states, Enter key, old-cache startup |
+| `stock.test.mjs` | Today grouping, Stock list, product page, throw away expired, quick refresh, reorders in whole packs |
+| `receive-count.test.mjs` | receiving with packs, import review, invoice scan request, stock counts, first-run setup, demo never writes |
+| `digest.test.mjs` | morning email: expiring, order today, price increases, subject and body, time zones |
+| `helpers.mjs` | the test browser and fake database |
+
+To add a test, copy one from the file that covers the same area; `loadSample(app)` gives you the sample café.

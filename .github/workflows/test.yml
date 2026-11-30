@@ -1,0 +1,20 @@
+name: Tests
+
+# Runs the Stockwatch tests on every push and pull request.
+# If they fail, GitHub marks the commit with a red X and emails the repo owner.
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test

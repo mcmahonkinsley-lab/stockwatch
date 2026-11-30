@@ -1,0 +1,13 @@
+{
+  "name": "stockwatch",
+  "private": true,
+  "type": "module",
+  "description": "Stockwatch inventory app. The site itself needs no build; this file only holds the test tools.",
+  "scripts": {
+    "test": "node --test tests/"
+  },
+  "devDependencies": {
+    "esbuild": "^0.24.0",
+    "jsdom": "^25.0.0"
+  }
+}
