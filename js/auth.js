@@ -3,75 +3,92 @@
 function msg(t) {
   $("amsg").textContent = t;
 }
+// One place that decides which screen is visible: "loading", "signin", "reset", "business", or "app".
+function showScreen(which) {
+  $("boot").style.display = which === "loading" ? "block" : "none";
+  $("auth").style.display =
+    which === "signin" || which === "reset" || which === "business" ? "block" : "none";
+  $("shell").style.display = which === "app" ? "block" : "none";
+  $("aform").hidden = which !== "signin";
+  $("pitch").hidden = which !== "signin";
+  $("rform").hidden = which !== "reset";
+  $("bform").hidden = which !== "business";
+}
 function showApp() {
-  $("auth").style.display = "none";
-  $("shell").style.display = "block";
+  showScreen("app");
 }
 function showAuth() {
-  $("auth").style.display = "block";
-  $("shell").style.display = "none";
-  $("aform").hidden = false;
-  $("bform").hidden = true;
-  $("rform").hidden = true;
+  showScreen("signin");
 }
 function showReset() {
-  $("auth").style.display = "block";
-  $("shell").style.display = "none";
-  $("aform").hidden = true;
-  $("bform").hidden = true;
-  $("rform").hidden = false;
+  showScreen("reset");
   msg("Choose a new password.");
 }
 async function enter(u) {
   user = u;
   var r = await sb.from("businesses").select("id,name").eq("owner_id", u.id).limit(1);
   if (r.error) {
+    showScreen("signin");
     msg("Could not load your business: " + r.error.message);
     return;
   }
   if (r.data.length) {
     biz = r.data[0];
     showApp();
+    $("view").innerHTML = '<p class="mut">Loading your stock…</p>';
     await load();
   } else {
-    $("aform").hidden = true;
-    $("bform").hidden = false;
+    showScreen("business");
     msg("Add your business name to finish setup.");
   }
 }
-$("si").onclick = async function () {
-  var r = await sb.auth.signInWithPassword({
-    email: $("em").value.trim(),
-    password: $("pw").value,
+// Disable a button while its request runs, so a double tap can't send it twice.
+async function withButton(id, label, run) {
+  var b = $(id),
+    old = b.textContent;
+  if (b.disabled) return;
+  b.disabled = true;
+  b.textContent = label;
+  try {
+    await run();
+  } finally {
+    b.disabled = false;
+    b.textContent = old;
+  }
+}
+$("si").onclick = function () {
+  return withButton("si", "Signing in…", async function () {
+    var r = await sb.auth.signInWithPassword({
+      email: $("em").value.trim(),
+      password: $("pw").value,
+    });
+    if (r.error) return msg(r.error.message);
+    await enter(r.data.user);
   });
-  if (r.error) return msg(r.error.message);
-  enter(r.data.user);
 };
-$("su").onclick = async function () {
+$("su").onclick = function () {
   if ($("pw").value.length < 6) return msg("Use a password with at least 6 characters.");
-  var r = await sb.auth.signUp({ email: $("em").value.trim(), password: $("pw").value });
-  if (r.error) return msg(r.error.message);
-  if (!r.data.session) return msg("Check your email for a confirmation link, then sign in.");
-  enter(r.data.user);
+  return withButton("su", "Creating…", async function () {
+    var r = await sb.auth.signUp({ email: $("em").value.trim(), password: $("pw").value });
+    if (r.error) return msg(r.error.message);
+    if (!r.data.session) return msg("Check your email for a confirmation link, then sign in.");
+    await enter(r.data.user);
+  });
 };
-$("bsave").onclick = async function () {
-  var bt = this;
-  if (bt.disabled) return;
+$("bsave").onclick = function () {
   var n = $("bn").value.trim();
   if (!n) return msg("Enter your business name.");
-  bt.disabled = true;
-  var r = await sb
-    .from("businesses")
-    .insert({ owner_id: user.id, name: n })
-    .select("id,name")
-    .single();
-  if (r.error) {
-    bt.disabled = false;
-    return msg(r.error.message);
-  }
-  biz = r.data;
-  showApp();
-  await load();
+  return withButton("bsave", "Saving…", async function () {
+    var r = await sb
+      .from("businesses")
+      .insert({ owner_id: user.id, name: n })
+      .select("id,name")
+      .single();
+    if (r.error) return msg(r.error.message);
+    biz = r.data;
+    showApp();
+    await load();
+  });
 };
 var rec = /type=recovery/.test(location.hash + location.search);
 $("fp").onclick = async function (e) {
@@ -84,20 +101,43 @@ $("fp").onclick = async function (e) {
   if (r.error) return msg(r.error.message);
   msg("If that email has an account, a reset link is on its way. Check your spam folder too.");
 };
-$("rsave").onclick = async function () {
+$("rsave").onclick = function () {
   var pw = $("rpw").value;
   if (pw.length < 6) return msg("Use a password with at least 6 characters.");
-  var r = await sb.auth.updateUser({ password: pw });
-  if (r.error) return msg(r.error.message);
-  rec = false;
-  history.replaceState(null, "", location.pathname);
-  $("rform").hidden = true;
-  msg("Password updated.");
-  enter(r.data.user);
+  return withButton("rsave", "Saving…", async function () {
+    var r = await sb.auth.updateUser({ password: pw });
+    if (r.error) return msg(r.error.message);
+    rec = false;
+    history.replaceState(null, "", location.pathname);
+    msg("Password updated.");
+    await enter(r.data.user);
+  });
 };
-sb.auth.getSession().then(function (r) {
-  if (r.data.session && !rec) enter(r.data.session.user);
+// Pressing Enter in a field does the same as its main button.
+[
+  ["em", "si"],
+  ["pw", "si"],
+  ["rpw", "rsave"],
+  ["bn", "bsave"],
+].forEach(function (pair) {
+  $(pair[0]).addEventListener("keydown", function (e) {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      $(pair[1]).click();
+    }
+  });
 });
+showScreen("loading");
+sb.auth
+  .getSession()
+  .then(function (r) {
+    if (rec) return showReset();
+    if (r.data.session) enter(r.data.session.user);
+    else showAuth();
+  })
+  .catch(function () {
+    showAuth();
+  });
 sb.auth.onAuthStateChange(function (ev) {
   if (ev === "PASSWORD_RECOVERY") {
     rec = true;

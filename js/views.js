@@ -145,13 +145,20 @@ function V_today() {
     od = rc.filter(function (r) {
       return r.by <= 0;
     }).length;
+  var ug = groupBatches(urgent),
+    eg = ug.filter(function (x) {
+      return x.exp > 0;
+    }),
+    sg = ug.filter(function (x) {
+      return x.exp === 0;
+    });
   if (expd.length)
     pri.push([
       "r",
       "Expired stock: " +
-        expd.length +
-        " batch" +
-        (expd.length === 1 ? "" : "es") +
+        eg.length +
+        " product" +
+        (eg.length === 1 ? "" : "s") +
         " (" +
         money(
           expd.reduce(function (a, b) {
@@ -176,14 +183,10 @@ function V_today() {
       "A supplier charged 10% or more than last time.",
       "suppliers",
     ]);
-  if (urgent.length > expd.length)
+  if (sg.length)
     pri.push([
       "g",
-      urgent.length -
-        expd.length +
-        " batch" +
-        (urgent.length - expd.length === 1 ? "" : "es") +
-        " expiring within 3 days",
+      sg.length + " product" + (sg.length === 1 ? "" : "s") + " expiring within 3 days",
       money(risk) + " of stock is at risk. Sell it, run a special, or use it first.",
       "stock",
     ]);
@@ -208,7 +211,7 @@ function V_today() {
       : '<div class="card" style="border-left:4px solid var(--sage)"><b>All clear.</b> <span class="mut">Nothing urgent right now.</span></div>');
   h +=
     '<div class="grid" style="margin-top:14px">' +
-    stat(urgent.length, "Expired or expiring in 3 days", urgent.length ? "var(--red)" : "") +
+    stat(ug.length, "Products expired or expiring in 3 days", ug.length ? "var(--red)" : "") +
     stat(lowN, "Items low on stock", lowN ? "var(--red)" : "") +
     stat(
       money(wv),
@@ -218,33 +221,20 @@ function V_today() {
     ) +
     stat(money(sv), "Stock on hand") +
     "</div>";
+  var expVal = expd.reduce(function (a, b) {
+    return a + b.qty * b.cost;
+  }, 0);
   h +=
     '<div class="cols"><div><h3>Use or throw away now</h3>' +
-    (urgent.length
-      ? urgent
-          .map(function (b) {
-            var p = prod(b.product_id);
-            return (
-              '<div class="item"><span><b>' +
-              esc(p.name) +
-              '</b><br><span class="mut">' +
-              num(b.qty) +
-              " " +
-              esc(p.unit) +
-              " · " +
-              money(b.qty * b.cost) +
-              '</span></span><span class="row">' +
-              tagFor(b) +
-              "<button data-a='u1' data-id='" +
-              b.id +
-              "'>Sold 1</button><button data-a='sellq' data-id='" +
-              b.id +
-              "'>Sold…</button><button class='bad' data-a='throw' data-id='" +
-              b.id +
-              "'>Throw away</button></span></div>"
-            );
-          })
-          .join("")
+    (eg.length > 1
+      ? '<button class="bad" data-a="clrexp" style="margin-bottom:8px">Throw away all expired (' +
+        eg.length +
+        " products · " +
+        money(expVal) +
+        ")</button>"
+      : "") +
+    (ug.length
+      ? capList(ug, "use", todayRow, "products")
       : '<div class="card mut">Nothing is close to expiring. Nice.</div>');
   h +=
     "</div><div><h3>Reorder</h3>" +
@@ -259,23 +249,141 @@ function V_today() {
   if (soon.length)
     h +=
       "<h3>Use first this week</h3>" +
-      soon
-        .map(function (b) {
-          var p = prod(b.product_id);
+      capList(
+        groupBatches(soon),
+        "soon",
+        function (x) {
           return (
             '<div class="item"><span><b>' +
-            esc(p.name) +
+            esc(x.p.name) +
             '</b> <span class="mut">' +
-            num(b.qty) +
+            num(x.qty) +
             " " +
-            esc(p.unit) +
+            esc(x.p.unit) +
             "</span></span>" +
-            tagFor(b) +
+            tagFor(x.b[0]) +
             "</div>"
           );
-        })
-        .join("");
+        },
+        "products",
+      );
   return h + "</div></div>";
+}
+// Group batches (already sorted soonest first) into one entry per product.
+function groupBatches(list) {
+  var g = {},
+    order = [];
+  list.forEach(function (b) {
+    var k = b.product_id;
+    if (!g[k]) {
+      g[k] = { p: prod(k), b: [], qty: 0, val: 0, exp: 0 };
+      order.push(k);
+    }
+    var x = g[k];
+    x.b.push(b);
+    x.qty += +b.qty;
+    x.val += b.qty * b.cost;
+    if (dl(b.exp) < 0) x.exp += +b.qty;
+  });
+  return order
+    .map(function (k) {
+      return g[k];
+    })
+    .filter(function (x) {
+      return x.p;
+    });
+}
+// Show the first 5 rows of a Today list, with a toggle for the rest.
+function capList(rows, key, rowFn, noun) {
+  var all = todayAll[key],
+    shown = all ? rows : rows.slice(0, 5),
+    h = shown.map(rowFn).join("");
+  if (rows.length > 5)
+    h +=
+      '<button data-a="tmore" data-id="' +
+      key +
+      '">' +
+      (all ? "Show fewer" : "Show all " + rows.length + " " + noun) +
+      "</button>";
+  return h;
+}
+function todayRow(x) {
+  var btns =
+    x.exp > 0
+      ? "<button class='bad' data-a='threxp' data-id='" + x.p.id + "'>Throw away expired</button>"
+      : "<button data-a='pu1' data-id='" +
+        x.p.id +
+        "'>Sold 1</button><button data-a='psell' data-id='" +
+        x.p.id +
+        "'>Sold…</button>";
+  return (
+    '<div class="item"><span><b>' +
+    esc(x.p.name) +
+    '</b><br><span class="mut">' +
+    num(x.qty) +
+    " " +
+    esc(x.p.unit) +
+    " · " +
+    money(x.val) +
+    (x.b.length > 1 ? " · " + x.b.length + " batches" : "") +
+    '</span></span><span class="row">' +
+    tagFor(x.b[0]) +
+    btns +
+    "</span></div>"
+  );
+}
+// Throw away every expired batch (or just one product's), log it as waste, and offer Undo.
+async function throwExpired(pid) {
+  var list = B.filter(function (b) {
+      return dl(b.exp) < 0 && (!pid || b.product_id === pid) && prod(b.product_id);
+    }),
+    val = list.reduce(function (a, b) {
+      return a + b.qty * b.cost;
+    }, 0);
+  if (!list.length) return toast("Nothing expired.");
+  if (
+    !pid &&
+    !confirm(
+      "Throw away all expired stock? " +
+        list.length +
+        " batch" +
+        (list.length === 1 ? "" : "es") +
+        " worth " +
+        money(val) +
+        " will be logged as waste.",
+    )
+  )
+    return;
+  var snaps = list.map(function (b) {
+      return Object.assign({}, b);
+    }),
+    ids = [],
+    done = 0;
+  for (var b of list) {
+    var r = await sb.from("batches").delete().eq("id", b.id);
+    if (r.error) {
+      toast(r.error.message);
+      break;
+    }
+    var m = histErr(await mv(prod(b.product_id), "wasted", b.qty, b.qty * b.cost, "Expired"));
+    if (m.data) ids.push(m.data.id);
+    done++;
+  }
+  await refresh();
+  toast(
+    "Threw away " +
+      done +
+      " expired batch" +
+      (done === 1 ? "" : "es") +
+      " · " +
+      money(val) +
+      " logged as waste",
+    async function () {
+      var u = await sb.from("batches").upsert(snaps);
+      if (u.error) throw u.error;
+      if (ids.length) await sb.from("movements").delete().in("id", ids);
+    },
+  );
 }
 function V_stock() {
   var cats = ["All"]
@@ -574,6 +682,7 @@ async function salesImport(text, deduct) {
     cd = ix(/^(date|day)/, 3),
     ct = ix(/^time/, -1),
     ok = 0,
+    fails = [],
     miss = {};
   toast("Importing sales…");
   for (var i = has ? 1 : 0; i < rows.length; i++) {
@@ -595,7 +704,7 @@ async function salesImport(text, deduct) {
     }
     var pe =
         cp >= 0 && r[cp] ? parseFloat(r[cp].replace(/[^0-9.]/g, "")) : +(p || dmn).sell_price || 0,
-      x = { price: pe || 0 };
+      x = { price: pe || 0, noload: true };
     if (cd >= 0 && /^\d{4}-\d{2}-\d{2}/.test(r[cd] || "")) {
       var mt = (r[cd].match(/[ T](\d{1,2}:\d{2})/) || [])[1] || (ct >= 0 ? r[ct] : "");
       x.created_at = wh(r[cd].slice(0, 10), mt);
@@ -610,20 +719,22 @@ async function salesImport(text, deduct) {
           deduct,
           true,
         );
-      else if (deduct) {
-        x.noload = true;
-        await take(p, qty, "sold", null, x);
-      } else await logSale(p, qty, "sold", x, false);
+      else if (deduct) await take(p, qty, "sold", null, x);
+      else await logSale(p, qty, "sold", x, false);
       ok++;
-    } catch (e) {}
+    } catch (e) {
+      fails.push(nm + ": " + (e.message || "failed"));
+    }
   }
   await load();
   var ms = Object.keys(miss);
   toast(
-    "Imported " +
-      ok +
-      " sales" +
-      (ms.length ? ". Not in your stock list: " + ms.slice(0, 4).join(", ") : ""),
+    importSummary(
+      ok,
+      "sale",
+      fails,
+      ms.length ? ". Not in your stock list: " + ms.slice(0, 4).join(", ") : "",
+    ),
   );
 }
 function range() {
@@ -1444,7 +1555,7 @@ async function undoable(p, msg, run) {
   });
   await run();
   var mid = take.last;
-  await load();
+  await refresh();
   toast(msg(), async function () {
     var u = await sb.from("batches").upsert(sn);
     if (u.error) throw u.error;
@@ -1530,7 +1641,7 @@ function editP(p) {
         })
         .eq("id", p.id);
       if (r.error) return toast(r.error.message);
-      await load();
+      await refresh();
       toast("Saved");
     },
   );
@@ -1619,7 +1730,7 @@ async function sellDish(d, n, pr, x, deduct, noload) {
   take.ids = null;
   if (dm.data) ids.push(dm.data.id);
   if (!noload) {
-    await load();
+    await reload(cx);
     toast(
       "Sold " +
         n +
@@ -1694,7 +1805,7 @@ function menuForm(d) {
       });
       var ri = await sb.from("menu_ingredients").insert(rows);
       if (ri.error) return toast(ri.error.message);
-      await load();
+      await refresh();
       toast("Menu item saved");
     },
     "Save menu item",

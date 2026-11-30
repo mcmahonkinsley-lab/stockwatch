@@ -77,6 +77,68 @@ async function load() {
   }
   render();
 }
+// Quick refresh after a single action (Sold 1, Throw away, receive, edits). Re-reads the small
+// tables but only the newest history, instead of the full history that load() downloads.
+// Anything that backdates history (imports, a past date) or deletes history (undo) uses load().
+async function refresh() {
+  if (!biz) return;
+  if (!M.length) return load();
+  var newest = 0;
+  for (var i = 0; i < M.length; i++) {
+    var t = new Date(M[i].created_at).getTime();
+    if (t > newest) newest = t;
+  }
+  var since = new Date(Math.min(newest, Date.now()) - 15 * 60000).toISOString(),
+    f = function (t) {
+      return sb.from(t).select("*").eq("business_id", biz.id);
+    },
+    soft = function (q) {
+      return q.then(function (x) {
+        return x.error ? { data: null } : x;
+      });
+    };
+  var r = await Promise.all([
+    f("products"),
+    f("batches"),
+    f("suppliers"),
+    sb.from("movements").select("*").eq("business_id", biz.id).gte("created_at", since),
+    soft(f("menu_items")),
+    soft(f("menu_ingredients")),
+    soft(f("decisions")),
+  ]);
+  var e = r.find(function (x) {
+    return x.error;
+  });
+  if (e) return load();
+  P = r[0].data;
+  B = r[1].data;
+  SU = r[2].data;
+  var byId = {};
+  M.forEach(function (m) {
+    byId[m.id] = m;
+  });
+  r[3].data.forEach(function (m) {
+    byId[m.id] = m;
+  });
+  M = Object.keys(byId)
+    .map(function (k) {
+      return byId[k];
+    })
+    .sort(function (a, b) {
+      return new Date(b.created_at) - new Date(a.created_at);
+    });
+  if (r[4].data)
+    MENU = r[4].data.map(function (d) {
+      return Object.assign({ sell_price: +d.price || 0 }, d);
+    });
+  if (r[5].data) MING = r[5].data;
+  if (r[6].data) DEC = r[6].data;
+  render();
+}
+// After an action: a quick refresh, or a full load when history was written with a past date.
+function reload(x) {
+  return x && x.created_at ? load() : refresh();
+}
 function mv(p, type, qty, value, reason, x) {
   return sb
     .from("movements")
@@ -100,12 +162,13 @@ function mv(p, type, qty, value, reason, x) {
 async function logSale(p, qty, type, x, deduct) {
   if (deduct) return take(p, qty, type, null, x);
   var ex = Object.assign({}, x),
-    pc = ex.price;
+    pc = ex.price,
+    nl = ex.noload;
   delete ex.price;
   delete ex.noload;
   if (type === "sold") ex.revenue = (pc || 0) * qty;
   histErr(await mv(p, type, qty, qty * ucost(p), null, ex));
-  await load();
+  if (!nl) await reload(ex);
 }
 var RPCMISSING = /could not find the function|PGRST202|schema cache/i;
 function histErr(m) {
@@ -136,7 +199,7 @@ async function take(p, qty, type, reason, x) {
     take.val = +o.value || 0;
     if (take.ids && o.movement_id) take.ids.push(o.movement_id);
     if (+o.taken < qty) toast("Only " + num(+o.taken) + " " + p.unit + " were in stock.");
-    if (!nl) await load();
+    if (!nl) await reload(ex);
     return;
   }
   if (!RPCMISSING.test(rp.error.message || "")) throw new Error(rp.error.message);
@@ -179,7 +242,7 @@ async function takeLegacy(p, qty, type, reason, x) {
     if (take.ids && mr.data) take.ids.push(mr.data.id);
   }
   if (left > 0) toast("Only " + num(qty - left) + " " + p.unit + " were in stock.");
-  if (!nl) await load();
+  if (!nl) await reload(ex);
 }
 async function recv(o) {
   o.unit = normUnit(o.unit);
@@ -381,7 +444,8 @@ async function aiSalesRead() {
 async function aiSalesImport() {
   var rows = document.querySelectorAll(".assrow"),
     dd = $("asded").checked,
-    ok = 0;
+    ok = 0,
+    fails = [];
   for (var row of rows) {
     var g = function (k) {
         return row.querySelector("[data-k='" + k + "']").value;
@@ -394,22 +458,31 @@ async function aiSalesImport() {
       try {
         await sellDish(dm, +g("qty"), +g("price") || 0, xd, dd, true);
         ok++;
-      } catch (e) {}
+      } catch (e) {
+        fails.push(dm.name + ": " + (e.message || "failed"));
+      }
       continue;
     }
     if (!p || !(+g("qty") > 0)) continue;
-    var x = { price: +g("price") || 0 };
+    var x = { price: +g("price") || 0, noload: true };
     if (g("date")) x.created_at = wh(g("date"), g("time"));
     try {
-      if (dd) {
-        x.noload = true;
-        await take(p, +g("qty"), "sold", null, x);
-      } else await logSale(p, +g("qty"), "sold", x, false);
+      if (dd) await take(p, +g("qty"), "sold", null, x);
+      else await logSale(p, +g("qty"), "sold", x, false);
       ok++;
-    } catch (e) {}
+    } catch (e) {
+      fails.push(p.name + ": " + (e.message || "failed"));
+    }
   }
   await load();
-  toast("Recorded " + ok + " sale" + (ok === 1 ? "" : "s"));
+  toast(importSummary(ok, "sale", fails));
+}
+// "Recorded 5 sales. 2 failed: Latte: No stock available…" so failures are never silent.
+function importSummary(ok, noun, fails, extra) {
+  var t = "Recorded " + ok + " " + noun + (ok === 1 ? "" : "s");
+  if (fails.length)
+    t += ". " + fails.length + " failed: " + fails[0] + (fails.length > 1 ? " (and more)" : "");
+  return t + (extra || "");
 }
 async function fnErr(r) {
   var e = r.error,

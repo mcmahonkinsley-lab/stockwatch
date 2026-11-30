@@ -2,6 +2,8 @@
 var SUPABASE_URL = "https://watmifdjgtbavzynbcaa.supabase.co",
   KEY = "sb_publishable_n7T2VcfsMlcVbyDML67_kg_29Ujwfli";
 if (!window.supabase || !window.supabase.createClient) {
+  document.getElementById("boot").style.display = "none";
+  document.getElementById("auth").style.display = "block";
   document.getElementById("amsg").textContent =
     "Could not load Supabase. Open this file in a regular browser tab (not inside Claude) with an internet connection, then refresh.";
   document.getElementById("si").disabled = document.getElementById("su").disabled = true;
@@ -29,7 +31,8 @@ var view = "today",
   FIND = [],
   phsel = "",
   SOFTFAIL = [],
-  ALERTS = null; // morning email settings row; false if the alert_settings table is missing
+  ALERTS = null, // morning email settings row; false if the alert_settings table is missing
+  todayAll = {}; // which Today lists are expanded ("use", "soon")
 var NAV = [
     ["today", "Today"],
     ["stock", "Stock"],
@@ -111,8 +114,13 @@ function esc(s) {
     return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
   });
 }
+var MONEY_FMT = new Intl.NumberFormat("en-US", {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
 function money(n) {
-  return "$" + (+n || 0).toFixed(2);
+  n = +n || 0;
+  return (n < 0 ? "-$" : "$") + MONEY_FMT.format(Math.abs(n));
 }
 function num(n) {
   return +(+n).toFixed(2);

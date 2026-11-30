@@ -78,19 +78,20 @@ $("view").addEventListener("submit", async function (e) {
         supplier: o.supplier.trim(),
       });
       toast("Delivery added");
-      await load();
+      await refresh();
     }
     if (e.target.id === "sf" && o.pid.indexOf("m:") === 0) {
       var md0 = ptd(o.pid),
         x0 = {};
-      if (o.date) x0.created_at = new Date(o.date + "T12:00:00").toISOString();
+      // A past date is recorded at noon that day; today's sales use the current time.
+      if (o.date && o.date !== ld()) x0.created_at = new Date(o.date + "T12:00:00").toISOString();
       await sellDish(md0, +o.qty, o.price === "" ? +md0.sell_price || 0 : +o.price, x0, !!o.deduct);
     } else if (e.target.id === "sf") {
       var ps = prod(o.pid),
         qs = +o.qty,
         pp = o.price === "" ? +ps.sell_price || 0 : +o.price,
         x = {};
-      if (o.date) x.created_at = new Date(o.date + "T12:00:00").toISOString();
+      if (o.date && o.date !== ld()) x.created_at = new Date(o.date + "T12:00:00").toISOString();
       if (o.type === "sold") x.price = pp;
       await logSale(ps, qs, o.type, x, !!o.deduct);
       toast(
@@ -165,7 +166,7 @@ $("view").onclick = async function (e) {
       if (confirm("Delete this supplier? Products keep their history but lose the link.")) {
         var sr = await sb.from("suppliers").delete().eq("id", id);
         if (sr.error) return toast(sr.error.message);
-        await load();
+        await refresh();
       }
     } else if (a === "scopy") {
       var gl = recs().filter(function (r) {
@@ -243,7 +244,7 @@ $("view").onclick = async function (e) {
       var m1 = histErr(
         await mv(pu, "sold", n1, n1 * bu.cost, null, { revenue: n1 * (+pu.sell_price || 0) }),
       );
-      await load();
+      await refresh();
       toast(
         "Sold 1 " +
           pu.unit +
@@ -276,7 +277,7 @@ $("view").onclick = async function (e) {
           dl(bt.exp) < 0 ? "Expired" : "Thrown away",
         ),
       );
-      await load();
+      await refresh();
       toast(
         "Threw away " +
           num(bt.qty) +
@@ -314,7 +315,7 @@ $("view").onclick = async function (e) {
           var r = await sb.from("batches").delete().eq("id", id);
           if (r.error) return toast(r.error.message);
           await mv(pp, "wasted", b.qty, b.qty * b.cost, o.reason);
-          await load();
+          await refresh();
           toast("Discarded and logged as waste");
         },
       );
@@ -365,7 +366,7 @@ $("view").onclick = async function (e) {
               0,
               +o.qty > b2.qty ? "Count up" : "Count down",
             );
-          await load();
+          await refresh();
           toast("Batch saved");
         },
       );
@@ -438,7 +439,7 @@ $("view").onclick = async function (e) {
       }
       var dr = await sb.from("decisions").upsert(row, { onConflict: "business_id,key" });
       if (dr.error) return toast(dr.error.message + " (Run the decisions SQL in Supabase first.)");
-      await load();
+      await refresh();
       toast(
         sx === "dismissed"
           ? "Dismissed"
@@ -457,6 +458,13 @@ $("view").onclick = async function (e) {
       await aiTest();
     } else if (a === "altest") {
       await alertTest();
+    } else if (a === "tmore") {
+      todayAll[id] = !todayAll[id];
+      render();
+    } else if (a === "clrexp") {
+      await throwExpired(null);
+    } else if (a === "threxp") {
+      await throwExpired(id);
     } else if (a === "madd") {
       menuForm();
     } else if (a === "dedit") {
@@ -469,7 +477,7 @@ $("view").onclick = async function (e) {
       if (confirm("Delete this menu item? Past sales stay in your history.")) {
         var dr = await sb.from("menu_items").delete().eq("id", id);
         if (dr.error) return toast(dr.error.message);
-        await load();
+        await refresh();
       }
     } else if (a === "dsell") {
       var dd0 = MENU.find(function (d) {

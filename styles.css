@@ -292,9 +292,26 @@ summary {
   }
 }
 #auth {
+  display: none; /* shown by auth.js once we know nobody is signed in, so it never flashes */
   max-width: 380px;
   margin: 8vh auto;
   padding: 0 16px;
+}
+#boot {
+  text-align: center;
+  margin-top: 35vh;
+}
+#pitch {
+  margin: 0 0 16px;
+  padding-left: 18px;
+  color: var(--mut);
+  font-size: 14px;
+}
+#pitch li {
+  margin-bottom: 4px;
+}
+#pitch b {
+  color: var(--ink);
 }
 dialog {
   border: 1px solid var(--line);

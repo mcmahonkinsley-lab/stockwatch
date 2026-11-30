@@ -754,7 +754,7 @@ function supForm(s) {
           ? await sb.from("suppliers").update(row).eq("id", s.id)
           : await sb.from("suppliers").insert(Object.assign({ business_id: biz.id }, row));
       if (r.error) return toast(r.error.message);
-      await load();
+      await refresh();
       toast("Supplier saved");
     },
   );

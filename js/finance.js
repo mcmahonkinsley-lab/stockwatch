@@ -4,7 +4,7 @@ var FIN = {
     return Math.round((+n + Number.EPSILON) * 100) / 100;
   },
   $: function (n) {
-    return "$" + FIN.r2(n).toFixed(2);
+    return money(FIN.r2(n));
   },
   uc: function (bl) {
     var q = 0,
