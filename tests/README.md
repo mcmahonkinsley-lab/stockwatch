@@ -29,6 +29,7 @@ means a test failed; open the **Actions** tab to see which one.
 | `orders.test.mjs` | purchase orders: create from reorders, send, receive with packs/short/damaged/late, credit request, Today due, who can see them (real Postgres) |
 | `launch.test.mjs` | a brand-new company: the getting-started checklist ticking off, hiding it, the Help page, Send feedback, privacy page, feedback rules (real Postgres) |
 | `offline.test.mjs` | no signal: changes saved on the phone and sent in order later, undo, refused changes shown, opening from the saved copy, friendly messages; error reports; the service worker; error-report rules (real Postgres) |
+| `walkthrough.test.mjs` | fixes from the café walkthrough: receiving fills in known products and never changes them or records $0, fixing a wrong entry (and the SQL on real Postgres), Sales picker, Stock filters, one-line checklist |
 | `digest.test.mjs` | monthly summary email, phone alert text, morning email: expiring, order today, price increases, subject and body, time zones |
 | `helpers.mjs` | the test browser and fake database |
 

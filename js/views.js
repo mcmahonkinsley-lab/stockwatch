@@ -403,15 +403,23 @@ function V_stock() {
   return (
     '<div class="row sp" style="margin-bottom:6px"><h2 style="margin:0">Stock</h2><span class="row"><button class="pri" data-a="go" data-id="count">Count stock</button>' +
     menuBtn() +
-    '</span></div><p class="mut" style="margin:-8px 0 14px">Soonest to expire first. Tap a product to sell, use, count, or edit it.</p><div class="form" style="margin-bottom:14px"><label>Search<input id="q" placeholder="Search products" value="' +
+    '</span></div><p class="mut" style="margin:-8px 0 10px">Soonest to expire first. Tap a product to sell, use, count, or edit it.</p><div class="stockbar"><input id="q" type="search" aria-label="Search products" placeholder="Search products" value="' +
     esc(q) +
-    '"></label><label>Category<select id="cat">' +
+    '"><div class="stockfilters"><select id="cat" aria-label="Category">' +
     cats
       .map(function (c) {
-        return "<option" + (c === cat ? " selected" : "") + ">" + esc(c) + "</option>";
+        return (
+          '<option value="' +
+          esc(c) +
+          '"' +
+          (c === cat ? " selected" : "") +
+          ">" +
+          (c === "All" ? "All categories" : esc(c)) +
+          "</option>"
+        );
       })
       .join("") +
-    '</select></label><label class="row" style="font-weight:500" hidden></label><label>Supplier<select id="stockSupplier"><option value="All">All suppliers</option>' +
+    '</select><select id="stockSupplier" aria-label="Supplier"><option value="All">All suppliers</option>' +
     SU.map(function (s) {
       return (
         "<option value='" +
@@ -423,9 +431,9 @@ function V_stock() {
         "</option>"
       );
     }).join("") +
-    '</select></label><label class="row" style="font-weight:500"><input id="low" type="checkbox" style="width:auto"' +
+    '</select><label class="lowonly"><input id="low" type="checkbox"' +
     (low ? " checked" : "") +
-    '> Low stock only</label></div><div id="plist"></div>'
+    '> Low only</label></div></div><div id="plist"></div>'
   );
 }
 function plist() {
@@ -472,7 +480,7 @@ function stockRow(x) {
     '</b><br><span class="mut">' +
     esc(p.category) +
     (p.area ? " · " + esc(p.area) : "") +
-    (d !== null ? " · about " + d + " day" + (d === 1 ? "" : "s") + " left" : "") +
+    (d !== null ? " · enough for about " + d + " day" + (d === 1 ? "" : "s") : "") +
     '</span></span><span class="row" style="justify-content:flex-end">' +
     (lw ? '<span class="tag r">' + (b.length ? "Low" : "Out") + "</span>" : "") +
     (b.length ? tagFor(b[0]) : !lw ? '<span class="tag">None in stock</span>' : "") +
@@ -489,11 +497,19 @@ function V_receive() {
     P.map(function (p) {
       return "<option value='" + esc(p.name) + "'>";
     }).join("") +
-    '</datalist><label>Product<input name="name" list="pl" required placeholder="Roma tomatoes"></label><label>Quantity<input name="qty" type="number" step="any" min="0" required></label><label>Unit<input name="unit" value="lb" list="ul" required></label><datalist id="ul"><option>lb</option><option>oz</option><option>kg</option><option>g</option><option>gal</option><option>qt</option><option>L</option><option>each</option><option>case</option><option>dozen</option><option>box</option><option>bag</option><option>bottle</option><option>sleeve</option></datalist><label>Expires<input name="exp" type="date"></label><label>Cost per unit ($)<input name="cost" type="number" step="0.01" min="0" value="0"></label><label>Sell price per unit ($)<input name="sell" type="number" step="0.01" min="0" value="0"></label><label>Category<select name="category">' +
+    '</datalist><label>Product<input name="name" list="pl" required placeholder="Start typing, e.g. Whole milk" autocomplete="off"></label><div id="rfhint" class="mut" style="margin:-4px 0 4px"></div><label>Quantity<input name="qty" type="number" step="any" min="0" required></label><label>Unit<input name="unit" list="ul" required placeholder="lb, case, each…"></label><datalist id="ul"><option>lb</option><option>oz</option><option>kg</option><option>g</option><option>gal</option><option>qt</option><option>L</option><option>each</option><option>case</option><option>dozen</option><option>box</option><option>bag</option><option>bottle</option><option>sleeve</option></datalist><label>Expires<input name="exp" type="date"></label>' +
+    (can("costs")
+      ? '<label>Cost per unit ($)<input name="cost" type="number" step="0.01" min="0" placeholder="Leave blank to use the usual cost"></label>'
+      : "") +
+    '<div id="rfnew" class="form" style="display:contents">' +
+    (can("costs")
+      ? '<label>Sell price per unit ($)<input name="sell" type="number" step="0.01" min="0" placeholder="Optional"></label>'
+      : "") +
+    '<label>Category<select name="category">' +
     CATS.map(function (c) {
       return "<option>" + c + "</option>";
     }).join("") +
-    '</select></label><label>Minimum stock<input name="min" type="number" step="any" min="0" value="0"></label><label>Supplier (pick or type a new one)<input name="supplier" list="sul" placeholder="Pick or type"><datalist id="sul">' +
+    '</select></label><label>Minimum stock<input name="min" type="number" step="any" min="0" placeholder="Optional"></label></div><label>Supplier (pick or type a new one)<input name="supplier" list="sul" placeholder="Pick or type"><datalist id="sul">' +
     SU.map(function (x) {
       return "<option value='" + esc(x.name) + "'>";
     }).join("") +
@@ -1561,13 +1577,24 @@ function V_sales() {
   return (
     '<div class="row sp" style="margin-bottom:12px"><h2 style="margin:0">Sales</h2>' +
     menuBtn() +
-    '</div><form id="sf" class="card form"><label>Product<select name="pid">' +
-    P.map(function (p) {
-      return "<option value='" + p.id + "'>" + esc(p.name) + "</option>";
-    }).join("") +
+    // What a café sells most is its menu, so menu items come first; then products A–Z.
+    '</div><form id="sf" class="card form"><label>What sold<select name="pid">' +
     (MENU.length ? '<optgroup label="Menu items">' + menuOpts() + "</optgroup>" : "") +
+    '<optgroup label="Products">' +
+    P.slice()
+      .sort(function (a, b) {
+        return a.name.localeCompare(b.name);
+      })
+      .map(function (p) {
+        return "<option value='" + p.id + "'>" + esc(p.name) + "</option>";
+      })
+      .join("") +
+    "</optgroup>" +
     '</select></label><label>Type<select name="type"><option value="sold">Sold</option><option value="used">Used in kitchen (no sale)</option></select></label><label>Quantity<input name="qty" type="number" step="any" min="0" required></label><label>Price each ($)<input name="price" type="number" step="0.01" min="0" placeholder="Uses product price" value="' +
-    (P[0] && +P[0].sell_price ? P[0].sell_price : "") +
+    (function () {
+      var first = MENU.length ? MENU[0] : P[0];
+      return first && +first.sell_price ? first.sell_price : "";
+    })() +
     '"></label><label>Date<input name="date" type="date" value="' +
     td +
     '"></label><label class="row" style="font-weight:500"><input name="deduct" type="checkbox" checked style="width:auto"> Remove from stock</label><div><button class="pri" type="submit">Log it</button></div></form>' +
@@ -1584,10 +1611,12 @@ function V_sales() {
           " · " +
           ago(m.created_at) +
           "</span></span>" +
+          '<span class="row">' +
           (m.type === "sold" && ROLE === "owner"
             ? '<span class="tag">' + money(m.revenue) + "</span>"
             : "") +
-          "</div>"
+          fixBtn(m) +
+          "</span></div>"
         );
       })
       .join("") || '<div class="card mut">No sales logged yet.</div>')

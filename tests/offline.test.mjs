@@ -58,10 +58,10 @@ test("selling and wasting with no signal: saved on the phone, shown at once, sen
     before = w.tot(p);
   setOnline(false);
   await w.take(p, 1, "sold", null, { price: 4 });
-  await w.take(p, 1, "waste", "Dropped");
+  await w.take(p, 1, "wasted", "Dropped");
   assert.equal(w.tot(p), before - 2, "stock goes down straight away");
   assert.equal(w.outboxFor().length, 2);
-  assert.ok(w.M[0].pending && w.M[0].type === "waste");
+  assert.ok(w.M[0].pending && w.M[0].type === "wasted");
   assert.match(a.$("netbar").textContent, /No connection/);
   assert.match(a.$("netbar").textContent, /2 waiting to send/);
   assert.equal(sent.length, 0, "nothing reached the server");
@@ -71,7 +71,7 @@ test("selling and wasting with no signal: saved on the phone, shown at once, sen
   const takes = sent.filter((s) => s.t === "rpc:take_stock").map((s) => s.ops[0].args[0]);
   assert.deepEqual(
     takes.map((x) => x.p_type),
-    ["sold", "waste"],
+    ["sold", "wasted"],
     "sent in the order they happened",
   );
   assert.ok(takes[0].p_created, "history keeps the time it really happened");
@@ -120,7 +120,7 @@ test("Undo on an offline change just takes it back off the phone", async () => {
   await w.undoable(
     p,
     () => "Threw away 1",
-    () => w.take(p, 1, "waste", null),
+    () => w.take(p, 1, "wasted", null),
   );
   assert.equal(w.outboxFor().length, 1);
   assert.match(a.$("toast").textContent, /saved on this phone/);

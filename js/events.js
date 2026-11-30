@@ -81,16 +81,18 @@ $("view").addEventListener("submit", async function (e) {
   });
   try {
     if (e.target.id === "rf") {
+      // A product already stocked keeps its own price, category and minimum (change those with Edit).
+      var kn = knownProduct(o.name);
       await recv({
         name: o.name.trim(),
         qty: +o.qty,
         unit: o.unit.trim(),
         exp: o.exp,
-        cost: +o.cost || 0,
-        sell: +o.sell || 0,
-        category: o.category,
-        min: +o.min || 0,
-        supplier: o.supplier.trim(),
+        cost: +o.cost || 0, // blank: the database uses the usual cost
+        sell: kn ? 0 : +o.sell || 0,
+        category: kn ? "" : o.category,
+        min: kn ? 0 : +o.min || 0,
+        supplier: (o.supplier || "").trim(),
       });
       toast("Delivery added");
       await refresh();

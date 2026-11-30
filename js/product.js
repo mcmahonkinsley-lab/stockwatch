@@ -64,7 +64,7 @@ function V_product() {
     stat(
       perWeek > 0 ? num(perWeek) + " " + esc(p.unit) : "–",
       perWeek > 0
-        ? "Used per week" + (left !== null ? " · about " + left + " days left" : "")
+        ? "Used per week" + (left !== null ? " · enough for about " + left + " days" : "")
         : "No usage logged yet",
     ) +
     (can("costs")
@@ -154,13 +154,82 @@ function V_product() {
                   : +m.value
                     ? money(m.value)
                     : "") +
-              "</span></div>"
+              "</span>" +
+              fixBtn(m) +
+              "</div>"
             );
           })
           .join("")
       : '<div class="card mut">Nothing recorded for this product yet.</div>');
   return h;
 }
+
+/* ---------- fixing a wrong entry (fix-entries.sql) ---------- */
+// Owners and managers can remove a wrong sale, use, waste or delivery from the last 60 days.
+function fixable(m) {
+  return (
+    can("edit") &&
+    !DEMO &&
+    !m.pending &&
+    m.type !== "adjusted" &&
+    Date.now() - new Date(m.created_at) < 60 * 864e5 &&
+    (m.product_id || m.menu_item_id)
+  );
+}
+function fixBtn(m) {
+  return fixable(m)
+    ? '<button data-fix="' +
+        m.id +
+        '" style="padding:4px 10px;font-size:13px;margin-left:8px" aria-label="Fix this entry">Fix</button>'
+    : "";
+}
+function fixText(m) {
+  var p = m.product_id && prod(m.product_id),
+    what = num(m.qty) + " " + (p ? p.unit + " " : "") + m.product_name,
+    when = new Date(m.created_at).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  if (m.type === "received")
+    return "Remove this delivery of " + what + " (" + when + ")? It comes out of stock.";
+  if (!m.product_id)
+    return "Remove this sale of " + what + " (" + when + ")? Its ingredients go back into stock.";
+  return (
+    "Remove this entry: " +
+    (MOVE_LABEL[m.type] || m.type).toLowerCase() +
+    " " +
+    what +
+    " (" +
+    when +
+    ")? The " +
+    num(m.qty) +
+    " " +
+    (p ? p.unit : "") +
+    " go back into stock."
+  );
+}
+async function fixEntry(id) {
+  var m = M.find(function (x) {
+    return x.id === id;
+  });
+  if (!m || !fixable(m)) return;
+  if (offlineNow()) return toast("No connection. Fixing an entry needs signal.");
+  if (!confirm(fixText(m) + "\n\nThen enter it again correctly if needed.")) return;
+  var r = await sb.rpc("reverse_movement", { p_id: id });
+  if (r.error)
+    return toast(
+      RPCMISSING.test(r.error.message || "")
+        ? "Fixing entries isn't switched on yet (fix-entries.sql hasn't been run)."
+        : r.error.message,
+    );
+  await load();
+  toast(typeof r.data === "string" ? r.data : "Entry removed");
+}
+document.addEventListener("click", function (e) {
+  var t = e.target.closest && e.target.closest("[data-fix]");
+  if (!t || busy) return;
+  busy = true;
+  fixEntry(t.dataset.fix).finally(function () {
+    busy = false;
+  });
+});
 
 function openProduct(id) {
   PID = id;
@@ -229,19 +298,53 @@ function receiveMore(p) {
   scrollTo(0, 0);
   var f = $("rf");
   if (!f) return;
-  var set = function (n, v) {
-    var el = f.elements.namedItem(n);
-    if (el) el.value = v;
-  };
-  set("name", p.name);
-  set("unit", p.unit);
-  set("category", p.category);
-  if (+p.sell_price) set("sell", p.sell_price);
-  if (+p.min_qty) set("min", p.min_qty);
-  var s = SU.find(function (x) {
-    return x.id === p.supplier_id;
-  });
-  if (s) set("supplier", s.name);
+  f.elements.namedItem("name").value = p.name;
+  fillReceive(f, p);
   var qty = f.elements.namedItem("qty");
   if (qty) qty.focus();
 }
+// The delivery form, for a product Stockwatch already knows: fill in its unit, usual cost and
+// supplier, and hide the new-product fields (its price, category and minimum stay as they are).
+function knownProduct(name) {
+  name = String(name || "")
+    .trim()
+    .toLowerCase();
+  return (
+    name &&
+    P.find(function (x) {
+      return x.name.toLowerCase() === name;
+    })
+  );
+}
+function fillReceive(f, p) {
+  var el = function (n) {
+      return f.elements.namedItem(n);
+    },
+    hint = $("rfhint"),
+    extra = $("rfnew");
+  if (extra) extra.style.display = p ? "none" : "contents";
+  if (!p) {
+    if (hint)
+      hint.textContent = el("name").value.trim() ? "New product: fill in the details below." : "";
+    return;
+  }
+  el("unit").value = p.unit;
+  var s = SU.find(function (x) {
+    return x.id === p.supplier_id;
+  });
+  if (s && el("supplier") && !el("supplier").value) el("supplier").value = s.name;
+  var c = ucost(p);
+  if (el("cost") && c > 0 && !el("cost").value) el("cost").value = Math.round(c * 100) / 100;
+  if (hint)
+    hint.textContent =
+      num(tot(p)) +
+      " " +
+      p.unit +
+      " on hand" +
+      (can("costs") && c > 0 ? " · usually " + money(c) + " per " + p.unit : "") +
+      (hasPack(p) ? " · you can also enter " + p.pack_unit + "s" : "");
+}
+$("view").addEventListener("input", function (e) {
+  if (e.target.name !== "name" || !e.target.form || e.target.form.id !== "rf") return;
+  fillReceive(e.target.form, knownProduct(e.target.value));
+});

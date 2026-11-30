@@ -47,7 +47,7 @@ test("a mismatched unit with no pack size gives a clear message", async () => {
   loadSample(app);
   await assert.rejects(
     () => w.recv({ name: "Heavy cream", qty: 1, unit: "case", cost: 20 }),
-    /set how many qt come in one case/,
+    /set how many qt are in one case/,
   );
 });
 

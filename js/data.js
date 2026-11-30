@@ -332,15 +332,19 @@ async function recv(o) {
     if (!conv)
       throw new Error(
         pre.name +
-          " is stocked in " +
+          " is counted in " +
           pre.unit +
-          ", but this row says " +
+          ", not " +
           o.unit +
-          ". Tap the product, then Edit, and set how many " +
+          ". Enter the delivery in " +
           pre.unit +
-          " come in one " +
+          ". If it came by the " +
           o.unit +
-          ". Then import again.",
+          ", open the product, tap Edit and set how many " +
+          pre.unit +
+          " are in one " +
+          o.unit +
+          ".",
       );
     o.qty = conv.qty;
     o.cost = conv.cost;

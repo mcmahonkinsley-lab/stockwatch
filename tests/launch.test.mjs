@@ -110,7 +110,7 @@ test("a finished count ticks the count step", async () => {
   w.refresh = async () => {};
   await w.applyCount();
   assert.equal(w.bizFlag("counted"), true);
-  assert.match(card(show(a, "today") && a), /Getting started: 2 of 8 done/);
+  assert.match(card(show(a, "today") && a), /Getting started 2\/8/);
 });
 
 test("Help answers every area and links to privacy; reachable from More and Today", async () => {

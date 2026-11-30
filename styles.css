@@ -311,8 +311,8 @@ summary {
 /* Decisions page tabs: one row that scrolls sideways on small phones */
 .tabs {
   display: flex;
+  flex-wrap: wrap; /* every tab visible on a phone, no hidden sideways scrolling */
   gap: 6px;
-  overflow-x: auto;
   margin: 0 0 14px;
   padding-bottom: 4px;
 }
@@ -327,6 +327,35 @@ summary {
 }
 .tabs button.on .tag {
   background: #fff;
+}
+/* Stock page filters: search, then category / supplier / low stock on one line */
+.stockbar {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.stockfilters {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.stockfilters select {
+  flex: 1 1 120px;
+  width: auto;
+  min-width: 0;
+}
+.lowonly {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 500;
+  white-space: nowrap;
+  margin: 0;
+}
+.lowonly input {
+  width: 20px;
+  height: 20px;
 }
 /* Stock list: whole row is one tap target that opens the product page */
 button.prow {

@@ -85,6 +85,21 @@ function gettingStarted() {
   if (!todo.length) return { html: "", showing: false };
   var all = todayAll.gs,
     shown = all ? steps : todo.slice(0, 3);
+  // Once stock is in, today's work comes first: the checklist shrinks to one line with the next step.
+  if (P.length && !all)
+    return {
+      showing: true,
+      html:
+        '<div class="card row sp" style="margin-bottom:14px;border-left:4px solid var(--sage);padding:10px 14px"><span><b>Getting started ' +
+        done +
+        "/" +
+        steps.length +
+        '</b> <span class="mut">· Next:</span> <a href="#" data-a="go" data-id="' +
+        todo[0][3] +
+        '">' +
+        todo[0][1] +
+        '</a></span><span class="row"><button data-h="all" style="padding:4px 10px;font-size:13px">All steps</button><button data-h="hide" style="padding:4px 10px;font-size:13px">Hide</button></span></div>',
+    };
   return {
     showing: true,
     html:

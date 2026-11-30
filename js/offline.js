@@ -133,7 +133,7 @@ function takeOffline(p, qty, type, reason, args) {
   if (left > 0) toast("Only " + num(qty - left) + " " + p.unit + " were in stock.");
 }
 function typeLabel(t) {
-  return { sold: "Sold", used: "Used", waste: "Threw away", received: "Received" }[t] || t;
+  return { sold: "Sold", used: "Used", wasted: "Threw away", received: "Received" }[t] || t;
 }
 // Receiving a delivery of a product Stockwatch already knows, with no signal.
 function recvOffline(p, o) {
