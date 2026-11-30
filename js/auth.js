@@ -11,6 +11,7 @@ function showScreen(which) {
   $("shell").style.display = which === "app" ? "block" : "none";
   $("aform").hidden = which !== "signin";
   $("pitch").hidden = which !== "signin";
+  $("demolink").hidden = which !== "signin";
   $("rform").hidden = which !== "reset";
   $("bform").hidden = which !== "business";
 }
@@ -86,11 +87,20 @@ $("bsave").onclick = function () {
       .single();
     if (r.error) return msg(r.error.message);
     biz = r.data;
+    view = "welcome"; // first-run setup (js/onboard.js)
+    OB = null;
     showApp();
     await load();
   });
 };
 var rec = /type=recovery/.test(location.hash + location.search);
+$("trydemo").onclick = function (e) {
+  e.preventDefault();
+  startDemo();
+  showApp();
+  view = "today";
+  render();
+};
 $("fp").onclick = async function (e) {
   e.preventDefault();
   var em = $("em").value.trim();

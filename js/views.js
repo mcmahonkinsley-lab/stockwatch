@@ -122,7 +122,7 @@ function V_today() {
     '<div class="mut" style="text-transform:uppercase;letter-spacing:.06em">' +
     new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" }) +
     '</div><h2 style="margin-bottom:12px">Today</h2>';
-  h += installBanner();
+  if (dn >= 4) h += installBanner(); // during setup, the checklist comes first
   if (dn < 4)
     h +=
       '<div class="card" style="margin-bottom:14px;border-left:4px solid var(--sage)"><b>Get set up: ' +
@@ -358,17 +358,21 @@ async function throwExpired(pid) {
       return Object.assign({}, b);
     }),
     ids = [],
-    done = 0;
+    done = 0,
+    doneVal = 0,
+    failed = "";
   for (var b of list) {
     var r = await sb.from("batches").delete().eq("id", b.id);
     if (r.error) {
-      toast(r.error.message);
+      failed = r.error.message;
       break;
     }
     var m = histErr(await mv(prod(b.product_id), "wasted", b.qty, b.qty * b.cost, "Expired"));
     if (m.data) ids.push(m.data.id);
     done++;
+    doneVal += b.qty * b.cost;
   }
+  if (!done) return toast(failed || "Nothing was thrown away.");
   await refresh();
   toast(
     "Threw away " +
@@ -376,8 +380,9 @@ async function throwExpired(pid) {
       " expired batch" +
       (done === 1 ? "" : "es") +
       " · " +
-      money(val) +
-      " logged as waste",
+      money(doneVal) +
+      " logged as waste" +
+      (failed ? ". Stopped early: " + failed : ""),
     async function () {
       var u = await sb.from("batches").upsert(snaps);
       if (u.error) throw u.error;
@@ -564,7 +569,22 @@ function V_receive() {
     '<p class="mut">The same product received twice is tracked as two separate batches, each with its own expiry and cost.</p><h3>Import CSV</h3><div class="card"><p class="mut" style="margin-top:0">Columns: name, qty, unit, exp, cost, sell, category, min, supplier. Only name and qty are required.</p><textarea id="csvt" rows="4" placeholder="name,qty,unit,exp,cost,category,min&#10;Romaine,2,case,2026-12-05,18,Produce,1"></textarea><div class="row" style="margin-top:8px"><input id="csvf" type="file" accept=".csv,.txt" style="width:auto"><button class="pri" data-a="imp">Import as new batches</button></div><div id="iout" class="mut"></div></div>'
   );
 }
+// Shown instead of a form whose product list would be empty.
+function needProducts(title, what) {
+  return (
+    "<h2>" +
+    title +
+    '</h2><div class="card"><b>Add your products first.</b><p class="mut" style="margin:4px 0 10px">' +
+    what +
+    '</p><button class="pri" data-a="go" data-id="receive">Receive a delivery</button></div>'
+  );
+}
 function V_waste() {
+  if (!P.length)
+    return needProducts(
+      "Waste",
+      "Once you have stock, log what gets thrown away here to see where money leaks.",
+    );
   var c = Date.now() - 30 * 864e5,
     w = M.filter(function (m) {
       return m.type === "wasted" && new Date(m.created_at) > c;
@@ -1514,6 +1534,11 @@ function V_insights() {
   );
 }
 function V_sales() {
+  if (!P.length && !MENU.length)
+    return needProducts(
+      "Sales",
+      "Sales are matched to your products, so add what you stock before logging or importing sales.",
+    );
   var td = ld(),
     r = M.filter(function (m) {
       return m.type === "sold" || m.type === "used";

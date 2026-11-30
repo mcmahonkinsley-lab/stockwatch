@@ -1047,9 +1047,10 @@ function render() {
     insights: V_insights,
     more: V_more,
     count: V_count,
+    welcome: V_welcome,
   };
   try {
-    $("view").innerHTML = f[view]();
+    $("view").innerHTML = demoBanner() + f[view]();
     if (view === "stock") plist();
   } catch (e) {
     console.error(e);
