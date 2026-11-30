@@ -402,7 +402,7 @@ function V_stock() {
       }),
     );
   return (
-    '<div class="row sp" style="margin-bottom:6px"><h2 style="margin:0">Stock</h2><button data-a="go" data-id="menu">Menu &amp; recipes</button></div><p class="mut" style="margin:-8px 0 14px">One row per product, soonest to expire first. Open the batches to edit or throw away a single delivery.</p><div class="form" style="margin-bottom:14px"><label>Search<input id="q" placeholder="Search products" value="' +
+    '<div class="row sp" style="margin-bottom:6px"><h2 style="margin:0">Stock</h2><span class="row"><button class="pri" data-a="go" data-id="count">Count stock</button><button data-a="go" data-id="menu">Menu &amp; recipes</button></span></div><p class="mut" style="margin:-8px 0 14px">One row per product, soonest to expire first. Open the batches to edit or throw away a single delivery.</p><div class="form" style="margin-bottom:14px"><label>Search<input id="q" placeholder="Search products" value="' +
     esc(q) +
     '"></label><label>Category<select id="cat">' +
     cats
@@ -1622,24 +1622,27 @@ function editP(p) {
       { k: "supplier", l: "Supplier", options: ["None"].concat(nm), v: cur },
       { k: "min_qty", l: "Minimum stock (reorder alert)", t: "number", v: p.min_qty },
       { k: "sell_price", l: "Sell price per unit ($)", t: "number", v: p.sell_price },
-    ],
+    ].concat(
+      areasReady()
+        ? [{ k: "area", l: "Storage area (for counts), e.g. Walk-in cooler", v: p.area || "" }]
+        : [],
+    ),
     async function (o) {
-      var r = await sb
-        .from("products")
-        .update({
-          name: o.name.trim(),
-          category: o.category,
-          unit: o.unit.trim(),
-          min_qty: +o.min_qty || 0,
-          sell_price: +o.sell_price || 0,
-          supplier_id:
-            (
-              SU.find(function (x) {
-                return x.name === o.supplier;
-              }) || {}
-            ).id || null,
-        })
-        .eq("id", p.id);
+      var upd = {
+        name: o.name.trim(),
+        category: o.category,
+        unit: o.unit.trim(),
+        min_qty: +o.min_qty || 0,
+        sell_price: +o.sell_price || 0,
+        supplier_id:
+          (
+            SU.find(function (x) {
+              return x.name === o.supplier;
+            }) || {}
+          ).id || null,
+      };
+      if ("area" in o) upd.area = o.area.trim() || null;
+      var r = await sb.from("products").update(upd).eq("id", p.id);
       if (r.error) return toast(r.error.message);
       await refresh();
       toast("Saved");

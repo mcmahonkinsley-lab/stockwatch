@@ -297,6 +297,43 @@ summary {
   margin: 8vh auto;
   padding: 0 16px;
 }
+/* Stock count screens: big tap targets for counting with one hand */
+.cntrow {
+  gap: 8px;
+}
+.cbtn {
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  font-size: 24px;
+  line-height: 1;
+}
+.cnt {
+  width: 84px;
+  height: 48px;
+  text-align: center;
+  font-size: 18px;
+  font-weight: 600;
+}
+.countbar {
+  position: sticky;
+  bottom: 70px;
+  padding: 10px 0;
+  background: linear-gradient(transparent, var(--bg) 30%);
+}
+.countbar button {
+  width: 100%;
+  padding: 14px;
+  font-size: 16px;
+}
+@media (min-width: 800px) {
+  .countbar {
+    bottom: 0;
+  }
+  .countbar button {
+    width: auto;
+  }
+}
 #boot {
   text-align: center;
   margin-top: 35vh;

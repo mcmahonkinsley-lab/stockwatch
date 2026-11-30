@@ -1046,6 +1046,7 @@ function render() {
     waste: V_waste,
     insights: V_insights,
     more: V_more,
+    count: V_count,
   };
   try {
     $("view").innerHTML = f[view]();
