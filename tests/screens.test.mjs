@@ -5,14 +5,28 @@ import { loadApp, loadSample, show } from "./helpers.mjs";
 
 const app = await loadApp();
 const w = app.w;
-const SCREENS = ["today", "stock", "receive", "sales", "suppliers", "insights", "menu", "waste", "more", "count"];
+const SCREENS = [
+  "today",
+  "stock",
+  "receive",
+  "sales",
+  "suppliers",
+  "insights",
+  "menu",
+  "waste",
+  "more",
+  "count",
+];
 
 test("every screen renders with the sample café", () => {
   loadSample(app);
   for (const s of SCREENS) {
     w.COUNT = null;
     const v = show(app, s);
-    assert.ok(!v.textContent.includes("could not be shown"), s + " failed: " + v.textContent.slice(0, 200));
+    assert.ok(
+      !v.textContent.includes("could not be shown"),
+      s + " failed: " + v.textContent.slice(0, 200),
+    );
     assert.ok(v.textContent.length > 50, s + " is empty");
   }
 });
@@ -40,13 +54,21 @@ test("charts: labeled sales-dollar bars, waste by category, no scatter", () => {
   assert.ok(titles.includes("Waste by category"));
   assert.ok(!titles.includes("Popularity vs margin"));
   assert.ok(!titles.includes("Waste by reason"));
-  const dollars = [...v.querySelectorAll(".card")].find((c) => c.textContent.startsWith("Where your sales dollars go"));
+  const dollars = [...v.querySelectorAll(".card")].find((c) =>
+    c.textContent.startsWith("Where your sales dollars go"),
+  );
   assert.match(dollars.textContent, /Ingredients\s*\d+%/);
-  assert.equal(dollars.querySelectorAll("svg text").length, 0, "labels are plain text, not drawn in an image");
+  assert.equal(
+    dollars.querySelectorAll("svg text").length,
+    0,
+    "labels are plain text, not drawn in an image",
+  );
 });
 
 test("a brand-new business sees helpful empty screens", () => {
-  w.eval('user = { id: "n", email: "n@test" }; biz = { id: "nb", name: "New Spot" }; P = []; B = []; M = []; SU = []; MENU = []; MING = []; DEC = []; ALERTS = false; COUNT = null;');
+  w.eval(
+    'user = { id: "n", email: "n@test" }; biz = { id: "nb", name: "New Spot" }; P = []; B = []; M = []; SU = []; MENU = []; MING = []; DEC = []; ALERTS = false; COUNT = null;',
+  );
   w.showApp();
   for (const s of SCREENS) {
     const v = show(app, s);
@@ -74,7 +96,8 @@ test("pressing Enter in email or password presses Sign in", () => {
   let clicks = 0;
   const orig = app.$("si").onclick;
   app.$("si").onclick = () => clicks++;
-  for (const id of ["em", "pw"]) app.$(id).dispatchEvent(new w.KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  for (const id of ["em", "pw"])
+    app.$(id).dispatchEvent(new w.KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
   app.$("si").onclick = orig;
   assert.equal(clicks, 2);
 });

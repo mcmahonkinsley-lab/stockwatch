@@ -77,8 +77,12 @@ export function fakeSupabase() {
     writes() {
       return calls
         .map((c) => {
-          const op = c.ops.find((o) => ["insert", "update", "delete", "upsert", "rpc"].includes(o.op));
-          return op ? c.table.replace(/^rpc:/, "rpc.") + (op.op === "rpc" ? "" : "." + op.op) : null;
+          const op = c.ops.find((o) =>
+            ["insert", "update", "delete", "upsert", "rpc"].includes(o.op),
+          );
+          return op
+            ? c.table.replace(/^rpc:/, "rpc.") + (op.op === "rpc" ? "" : "." + op.op)
+            : null;
         })
         .filter(Boolean);
     },
@@ -90,14 +94,19 @@ export async function loadApp() {
   const page = fs.readFileSync(path.join(root, "index.html"), "utf8");
   const scripts = [...page.matchAll(/<script src="(js\/[^"?]+)/g)].map((m) => m[1]);
   const html = page.replace(/<script[\s\S]*?<\/script>/g, "");
-  const dom = new JSDOM(html, { url: "https://stockwatch.test/", runScripts: "outside-only", pretendToBeVisual: true });
+  const dom = new JSDOM(html, {
+    url: "https://stockwatch.test/",
+    runScripts: "outside-only",
+    pretendToBeVisual: true,
+  });
   const w = dom.window;
   const fake = fakeSupabase();
   w.supabase = { createClient: () => fake.sb };
   w.scrollTo = () => {};
   w.confirm = () => true;
   w.prompt = () => null;
-  w.matchMedia = w.matchMedia || (() => ({ matches: false, addListener() {}, removeListener() {} }));
+  w.matchMedia =
+    w.matchMedia || (() => ({ matches: false, addListener() {}, removeListener() {} }));
   if (!w.HTMLDialogElement.prototype.showModal) {
     w.HTMLDialogElement.prototype.showModal = function () {
       this.open = true;
@@ -106,7 +115,8 @@ export async function loadApp() {
       this.open = false;
     };
   }
-  for (const f of scripts) w.eval(fs.readFileSync(path.join(root, f), "utf8") + "\n//# sourceURL=" + f);
+  for (const f of scripts)
+    w.eval(fs.readFileSync(path.join(root, f), "utf8") + "\n//# sourceURL=" + f);
   await tick();
   return { w, fake, $: (id) => w.document.getElementById(id), scripts };
 }
@@ -118,7 +128,12 @@ export function loadSample(app) {
   w.eval(
     'user = { id: "u1", email: "owner@test.test" }; ALERTS = false; COUNT = null; todayAll = {}; itab = "summary";',
   );
-  const areaOf = { Dairy: "Walk-in cooler", Produce: "Walk-in cooler", Meat: "Walk-in cooler", Bakery: "Front counter" };
+  const areaOf = {
+    Dairy: "Walk-in cooler",
+    Produce: "Walk-in cooler",
+    Meat: "Walk-in cooler",
+    Bakery: "Front counter",
+  };
   w.P.forEach((p) => {
     p.area = areaOf[p.category] || "Dry storage";
     p.pack_unit = null;

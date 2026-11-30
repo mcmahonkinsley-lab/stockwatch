@@ -946,6 +946,7 @@ function V_more() {
     '</b><br><span class="mut">' +
     esc(user.email) +
     '</span></p><div class="row"><button data-a="go" data-id="menu">Menu &amp; recipes</button><button data-a="go" data-id="waste">Waste log</button><button data-a="exp">Export stock to CSV</button><button class="bad" data-a="out">Sign out</button></div></div><p class="mut">Team members and multiple locations are coming next.</p><div class="card" style="margin-top:12px"><b>AI connection</b><p class="mut" style="margin:2px 0 8px">Checks that the AI function is reachable and answering. Imports still work without it.</p><button data-a="aitest">Test AI connection</button><div id="aitest" style="margin-top:8px"></div></div>' +
+    locationsCard() +
     alertsCard() +
     installCard() +
     '<p class="mut">Stockwatch version 2026-11-29 · morning email</p>'
@@ -1053,9 +1054,10 @@ function render() {
     count: V_count,
     welcome: V_welcome,
     product: V_product,
+    alllocs: V_alllocs,
   };
   try {
-    $("view").innerHTML = demoBanner() + f[view]();
+    $("view").innerHTML = demoBanner() + locationBar() + f[view]();
     if (view === "stock") plist();
   } catch (e) {
     console.error(e);

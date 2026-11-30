@@ -14,7 +14,10 @@ test("Today groups by product and stays short", () => {
   assert.ok(useRows.length <= 5, "only the top 5 products are shown at first");
   const names = [...useRows].map((r) => r.querySelector("b").textContent);
   assert.equal(new Set(names).size, names.length, "one row per product");
-  assert.match(v.querySelector("[data-a=clrexp]").textContent, /Throw away all expired \(\d+ products · \$[\d,]+\.\d\d\)/);
+  assert.match(
+    v.querySelector("[data-a=clrexp]").textContent,
+    /Throw away all expired \(\d+ products · \$[\d,]+\.\d\d\)/,
+  );
 });
 
 test("Show all expands the Today list", () => {
@@ -36,10 +39,20 @@ test("groupBatches combines a product's batches", () => {
 
 test("Stock list: one tappable row per product, including ones with no stock", () => {
   loadSample(app);
-  w.P.push({ id: "pz", name: "Zucchini", unit: "lb", category: "Produce", min_qty: 0, sell_price: 0 });
+  w.P.push({
+    id: "pz",
+    name: "Zucchini",
+    unit: "lb",
+    category: "Produce",
+    min_qty: 0,
+    sell_price: 0,
+  });
   const v = show(app, "stock");
   assert.equal(v.querySelectorAll(".prow").length, w.P.length);
-  assert.ok(v.querySelectorAll("button").length < w.P.length + 5, "actions live on the product page, not the list");
+  assert.ok(
+    v.querySelectorAll("button").length < w.P.length + 5,
+    "actions live on the product page, not the list",
+  );
   assert.match(v.textContent, /Zucchini/);
 });
 
@@ -49,7 +62,8 @@ test("product page shows numbers, actions, batches, and history", () => {
   w.openProduct(milk.id);
   const v = app.$("view");
   assert.equal(v.querySelector("h2").textContent, "Whole milk");
-  for (const a of ["psell", "pused", "pthrow", "pcount", "precv", "ep"]) assert.ok(v.querySelector("[data-a=" + a + "]"), a);
+  for (const a of ["psell", "pused", "pthrow", "pcount", "precv", "ep"])
+    assert.ok(v.querySelector("[data-a=" + a + "]"), a);
   assert.equal(v.querySelectorAll("[data-a=eb]").length, w.bs(milk).length);
   assert.match(v.textContent, /Recent history/);
   assert.equal(app.$("nav").querySelector(".on").textContent, "Stock", "Stock stays highlighted");
@@ -71,7 +85,10 @@ test("throw away expired removes only that product's expired batches", async () 
   const pid = w.B.find((b) => w.dl(b.exp) < 0).product_id;
   const expected = w.B.filter((b) => b.product_id === pid && w.dl(b.exp) < 0).length;
   app.fake.reset();
-  app.fake.setHandler((t, ops) => ({ error: null, data: ops.some((o) => o.op === "single") ? { id: "m" } : [] }));
+  app.fake.setHandler((t, ops) => ({
+    error: null,
+    data: ops.some((o) => o.op === "single") ? { id: "m" } : [],
+  }));
   await w.throwExpired(pid);
   const writes = app.fake.writes();
   assert.equal(writes.filter((x) => x === "batches.delete").length, expected);
@@ -92,7 +109,15 @@ test("quick refresh adds new history without duplicates", async () => {
   const app2 = await loadApp();
   const w2 = loadSample(app2);
   const before = w2.M.length;
-  const fresh = { id: "new1", product_id: "p0", product_name: "Whole milk", type: "sold", qty: 1, value: 4, created_at: new Date().toISOString() };
+  const fresh = {
+    id: "new1",
+    product_id: "p0",
+    product_name: "Whole milk",
+    type: "sold",
+    qty: 1,
+    value: 4,
+    created_at: new Date().toISOString(),
+  };
   app2.fake.setHandler((t) => {
     if (t === "movements") return { error: null, data: [fresh, w2.M[0]] };
     if (t === "products") return { error: null, data: w2.P };
@@ -104,7 +129,10 @@ test("quick refresh adds new history without duplicates", async () => {
   assert.equal(w2.M.length, before + 1);
   assert.equal(w2.M[0].id, "new1");
   const q = app2.fake.calls.find((c) => c.table === "movements");
-  assert.ok(q.ops.some((o) => o.op === "gte"), "only recent history is fetched");
+  assert.ok(
+    q.ops.some((o) => o.op === "gte"),
+    "only recent history is fetched",
+  );
 });
 
 test("reorders round up to whole packs and say so in the order text", () => {

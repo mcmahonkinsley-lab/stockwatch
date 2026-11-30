@@ -19,6 +19,7 @@ means a test failed; open the **Actions** tab to see which one.
 | `screens.test.mjs` | every screen and Decisions tab renders, empty-business screens, sign-in states, Enter key, old-cache startup |
 | `stock.test.mjs` | Today grouping, Stock list, product page, throw away expired, quick refresh, reorders in whole packs |
 | `receive-count.test.mjs` | receiving with packs, import review, invoice scan request, stock counts, first-run setup, demo never writes |
+| `locations.test.mjs` | location switcher, switching, adding with copied products/suppliers/menu, duplicate names, All locations numbers |
 | `digest.test.mjs` | morning email: expiring, order today, price increases, subject and body, time zones |
 | `helpers.mjs` | the test browser and fake database |
 

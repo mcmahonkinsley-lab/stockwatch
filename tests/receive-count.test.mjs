@@ -5,14 +5,22 @@ import { loadApp, loadSample, show, tick, plain } from "./helpers.mjs";
 
 const app = await loadApp();
 const w = app.w;
-const rpcArgs = (name) => app.fake.calls.filter((c) => c.table === "rpc:" + name).map((c) => c.ops[0].args[0]);
+const rpcArgs = (name) =>
+  app.fake.calls.filter((c) => c.table === "rpc:" + name).map((c) => c.ops[0].args[0]);
 
 test("receiving 2 cases of a 24-pack adds 48 bottles at the per-bottle cost", async () => {
   loadSample(app);
   const water = w.P.find((p) => p.name === "Bottled water");
   water.pack_unit = "case";
   water.pack_size = 24;
-  await w.recv({ name: "Bottled water", qty: 2, unit: "CS", cost: 9.6, exp: "", category: "Beverages" });
+  await w.recv({
+    name: "Bottled water",
+    qty: 2,
+    unit: "CS",
+    cost: 9.6,
+    exp: "",
+    category: "Beverages",
+  });
   const args = rpcArgs("receive_stock").pop();
   assert.equal(args.p_qty, 48);
   assert.equal(args.p_cost, 0.4);
@@ -20,15 +28,27 @@ test("receiving 2 cases of a 24-pack adds 48 bottles at the per-bottle cost", as
 
 test("a pack size typed in the import review is saved, then used", async () => {
   loadSample(app);
-  await w.recv({ name: "Orange juice", qty: 3, unit: "case", cost: 30, category: "Beverages", pack: 4 });
-  const upd = app.fake.calls.find((c) => c.table === "products" && c.ops.some((o) => o.op === "update" && o.args[0].pack_size));
+  await w.recv({
+    name: "Orange juice",
+    qty: 3,
+    unit: "case",
+    cost: 30,
+    category: "Beverages",
+    pack: 4,
+  });
+  const upd = app.fake.calls.find(
+    (c) => c.table === "products" && c.ops.some((o) => o.op === "update" && o.args[0].pack_size),
+  );
   assert.deepEqual(plain(upd.ops[0].args[0]), { pack_unit: "case", pack_size: 4 });
   assert.equal(rpcArgs("receive_stock").pop().p_qty, 12);
 });
 
 test("a mismatched unit with no pack size gives a clear message", async () => {
   loadSample(app);
-  await assert.rejects(() => w.recv({ name: "Heavy cream", qty: 1, unit: "case", cost: 20 }), /set how many qt come in one case/);
+  await assert.rejects(
+    () => w.recv({ name: "Heavy cream", qty: 1, unit: "case", cost: 20 }),
+    /set how many qt come in one case/,
+  );
 });
 
 test("'gallon' and 'gal' count as the same unit", async () => {
@@ -45,10 +65,24 @@ test("AI review rows: matching, pack hints, estimated expiry, supplier", () => {
   show(app, "receive");
   w.showAiRows(
     [
-      { name: "Bottled Water 24pk", qty: 2, unit: "CS", cost: 9.6, category: "Beverages", supplier: "Metro Foodservice" },
+      {
+        name: "Bottled Water 24pk",
+        qty: 2,
+        unit: "CS",
+        cost: 9.6,
+        category: "Beverages",
+        supplier: "Metro Foodservice",
+      },
       { name: "Heavy Cream", qty: 1, unit: "CS", cost: 20, category: "Dairy" },
       { name: "Whole Milk 1 Gal", qty: 6, unit: "gal", cost: 4.4, exp: "", category: "Dairy" },
-      { name: "Blueberries", qty: 12, unit: "pint", cost: 3.65, exp: "2026-12-04", category: "Produce" },
+      {
+        name: "Blueberries",
+        qty: 12,
+        unit: "pint",
+        cost: 3.65,
+        exp: "2026-12-04",
+        category: "Produce",
+      },
       { name: "Saffron", qty: 1, unit: "oz", cost: 9, category: "Dry goods" },
     ],
     "",
@@ -74,7 +108,10 @@ test("invoice scan sends photos in invoice mode and shows the review", async () 
   w.shrinkPhoto = async () => ({ data: "A".repeat(200), mime: "image/jpeg" });
   app.fake.setHandler((t) =>
     t === "fn:clever-handler"
-      ? { error: null, data: { rows: [{ name: "Whole Milk 1 Gal", qty: 6, unit: "gal", cost: 4.4 }] } }
+      ? {
+          error: null,
+          data: { rows: [{ name: "Whole Milk 1 Gal", qty: 6, unit: "gal", cost: 4.4 }] },
+        }
       : { error: null, data: [] },
   );
   await w.aiScan([new w.File(["x"], "invoice.jpg", { type: "image/jpeg" })]);
@@ -103,12 +140,27 @@ test("stock count: review totals and the right writes on apply", async () => {
   const v = show(app, "count");
   assert.match(v.textContent, /Apply count and fix 2 products/);
   app.fake.reset();
-  app.fake.setHandler((t, ops) => ({ error: null, data: ops.some((o) => o.op === "single") ? { id: "m" } : [] }));
+  app.fake.setHandler((t, ops) => ({
+    error: null,
+    data: ops.some((o) => o.op === "single") ? { id: "m" } : [],
+  }));
   await w.applyCount();
   const writes = app.fake.writes();
-  assert.equal(writes.filter((x) => x === "movements.insert").length, 2, "one adjustment per changed product");
-  assert.equal(writes.filter((x) => x === "batches.insert").length, 1, "extra stock becomes a batch");
-  assert.equal(writes.filter((x) => x === "stock_counts.insert").length, 1, "the count is saved to history");
+  assert.equal(
+    writes.filter((x) => x === "movements.insert").length,
+    2,
+    "one adjustment per changed product",
+  );
+  assert.equal(
+    writes.filter((x) => x === "batches.insert").length,
+    1,
+    "extra stock becomes a batch",
+  );
+  assert.equal(
+    writes.filter((x) => x === "stock_counts.insert").length,
+    1,
+    "the count is saved to history",
+  );
   assert.equal(w.COUNT.step, "done");
   app.fake.reset();
 });
@@ -124,12 +176,17 @@ test("count screen has big buttons and +1 case when the product comes in packs",
   v.querySelector('[data-c=incpack][data-id="' + p.id + '"]').click();
   v.querySelector('[data-c=inc][data-id="' + p.id + '"]').click();
   assert.equal(v.querySelector('.cnt[data-id="' + p.id + '"]').value, "13");
-  assert.ok(![...v.querySelectorAll(".cntrow")].some((r) => r.textContent.includes("expected")), "expected amounts are hidden by default");
+  assert.ok(
+    ![...v.querySelectorAll(".cntrow")].some((r) => r.textContent.includes("expected")),
+    "expected amounts are hidden by default",
+  );
   w.COUNT = null;
 });
 
 test("first-run setup adds the picked starter products with areas", async () => {
-  w.eval('user = { id: "n", email: "n@test" }; biz = { id: "nb", name: "Corner Bakery" }; P = []; B = []; M = []; SU = []; MENU = []; MING = []; DEC = []; ALERTS = false; OB = null;');
+  w.eval(
+    'user = { id: "n", email: "n@test" }; biz = { id: "nb", name: "Corner Bakery" }; P = []; B = []; M = []; SU = []; MENU = []; MING = []; DEC = []; ALERTS = false; OB = null;',
+  );
   w.showApp();
   w.refresh = async () => w.render();
   app.fake.reset();
@@ -142,7 +199,9 @@ test("first-run setup adds the picked starter products with areas", async () => 
   boxes[0].dispatchEvent(new w.Event("change", { bubbles: true }));
   w.document.querySelector("[data-o=add]").click();
   await tick(10);
-  const ins = app.fake.calls.find((c) => c.table === "products" && c.ops.some((o) => o.op === "insert"));
+  const ins = app.fake.calls.find(
+    (c) => c.table === "products" && c.ops.some((o) => o.op === "insert"),
+  );
   const rows = ins.ops.find((o) => o.op === "insert").args[0];
   assert.equal(rows.length, boxes.length - 1);
   assert.ok(rows.every((r) => r.business_id === "nb" && r.area && w.CATS.includes(r.category)));

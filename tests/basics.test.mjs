@@ -16,16 +16,39 @@ test("money has commas, two decimals, and a leading minus", () => {
 });
 
 test("unit spellings and invoice shorthand are normalized", () => {
-  const cases = { Gallons: "gal", gallon: "gal", LBS: "lb", CS: "case", Cases: "case", ctn: "carton", BTL: "bottle", dz: "dozen", ea: "each", L: "L", l: "L", Liters: "L", PK: "pack" };
-  for (const [input, expected] of Object.entries(cases)) assert.equal(w.normUnit(input), expected, input);
+  const cases = {
+    Gallons: "gal",
+    gallon: "gal",
+    LBS: "lb",
+    CS: "case",
+    Cases: "case",
+    ctn: "carton",
+    BTL: "bottle",
+    dz: "dozen",
+    ea: "each",
+    L: "L",
+    l: "L",
+    Liters: "L",
+    PK: "pack",
+  };
+  for (const [input, expected] of Object.entries(cases))
+    assert.equal(w.normUnit(input), expected, input);
   assert.equal(w.normUnit(""), "");
   assert.equal(w.normUnit("Sleeve"), "sleeve");
 });
 
 test("pack sizes convert cases to stock units and per-unit cost", () => {
   const water = { unit: "bottle", pack_unit: "case", pack_size: 24 };
-  assert.deepEqual(plain(w.packConvert(water, 2, 9.6, "CS")), { qty: 48, cost: 0.4, unit: "bottle" });
-  assert.deepEqual(plain(w.packConvert(water, 5, 0.4, "bottles")), { qty: 5, cost: 0.4, unit: "bottle" });
+  assert.deepEqual(plain(w.packConvert(water, 2, 9.6, "CS")), {
+    qty: 48,
+    cost: 0.4,
+    unit: "bottle",
+  });
+  assert.deepEqual(plain(w.packConvert(water, 5, 0.4, "bottles")), {
+    qty: 5,
+    cost: 0.4,
+    unit: "bottle",
+  });
   assert.equal(w.packConvert(water, 1, 1, "lb"), null, "unrelated unit is refused");
   assert.equal(w.packConvert({ unit: "qt" }, 1, 20, "case"), null, "no pack size set");
   assert.equal(w.packText(water, 48), "2 case");
@@ -38,14 +61,11 @@ test("today's date is YYYY-MM-DD", () => {
 
 test("the built-in reader understands typical pasted lists", () => {
   const rows = w.FIN.parseItems("2 cases romaine, 15 lb carrots, milk x8 exp 12/2", "2026-11-29");
-  assert.deepEqual(
-    plain(rows.map((r) => [r.name, r.qty, r.unit, r.exp])),
-    [
-      ["romaine", 2, "case", ""],
-      ["carrots", 15, "lb", ""],
-      ["milk", 8, "each", "2026-12-02"],
-    ],
-  );
+  assert.deepEqual(plain(rows.map((r) => [r.name, r.qty, r.unit, r.exp])), [
+    ["romaine", 2, "case", ""],
+    ["carrots", 15, "lb", ""],
+    ["milk", 8, "each", "2026-12-02"],
+  ]);
   assert.equal(w.FIN.parseItems("", "2026-11-29").length, 0);
 });
 
@@ -69,11 +89,15 @@ test("invoice rows are matched to existing products, not duplicated", () => {
 
 test("estimated expiry uses shelf life, and skips dry goods", () => {
   loadSample(app);
-  const inDays = (d) => Math.round((new Date(d + "T12:00:00") - new Date(w.ld() + "T12:00:00")) / 864e5);
+  const inDays = (d) =>
+    Math.round((new Date(d + "T12:00:00") - new Date(w.ld() + "T12:00:00")) / 864e5);
   assert.equal(inDays(w.guessExp(null, "Produce")), 7);
   assert.equal(inDays(w.guessExp(null, "Bakery")), 3);
   assert.equal(w.guessExp(null, "Dry goods"), null);
   assert.equal(w.guessExp(null, "Other"), null);
   const milk = w.P.find((p) => p.name === "Whole milk");
-  assert.ok(inDays(w.guessExp(milk, "Dairy")) > 0, "known product gets a future date from its batches");
+  assert.ok(
+    inDays(w.guessExp(milk, "Dairy")) > 0,
+    "known product gets a future date from its batches",
+  );
 });

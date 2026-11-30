@@ -297,6 +297,17 @@ summary {
   margin: 8vh auto;
   padding: 0 16px;
 }
+/* Location switcher, shown above every screen when there is more than one location */
+.locbar {
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  background: var(--soft);
+  border-radius: 10px;
+}
+.locbar select {
+  font-weight: 600;
+  padding: 6px 10px;
+}
 /* Decisions page tabs: one row that scrolls sideways on small phones */
 .tabs {
   display: flex;

@@ -46,14 +46,20 @@ function showReset() {
 async function enter(u) {
   user = u;
   try {
-    var r = await sb.from("businesses").select("id,name").eq("owner_id", u.id).limit(1);
+    var r = await sb.from("businesses").select("id,name").eq("owner_id", u.id).order("name");
     if (r.error) {
       showScreen("signin");
       msg("Could not load your business: " + r.error.message);
       return;
     }
     if (r.data.length) {
-      biz = r.data[0];
+      // Each location is its own business. Reopen the one used last on this device.
+      BIZS = r.data;
+      biz =
+        BIZS.find(function (b) {
+          return b.id === lastBizId();
+        }) || BIZS[0];
+      rememberBiz(biz.id);
       showApp();
       $("view").innerHTML = '<p class="mut">Loading your stock…</p>';
       await load();
@@ -110,6 +116,7 @@ $("bsave").onclick = function () {
       .single();
     if (r.error) return msg(r.error.message);
     biz = r.data;
+    BIZS = [biz];
     view = "welcome"; // first-run setup (js/onboard.js)
     OB = null;
     showApp();

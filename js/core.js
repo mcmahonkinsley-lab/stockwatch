@@ -33,7 +33,8 @@ var view = "today",
   SOFTFAIL = [],
   ALERTS = null, // morning email settings row; false if the alert_settings table is missing
   todayAll = {}, // which Today lists are expanded ("use", "soon")
-  itab = "summary"; // Decisions page tab
+  itab = "summary", // Decisions page tab
+  BIZS = []; // every location (business) this owner has; biz is the one open now
 var NAV = [
     ["today", "Today"],
     ["stock", "Stock"],
