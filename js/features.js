@@ -953,6 +953,7 @@ function V_more() {
     locationsCard() +
     (ROLE === "owner" ? alertsCard() : "") +
     teamCard() +
+    squareCard() +
     installCard() +
     '<p class="mut">Stockwatch version 2026-11-29 · morning email</p>'
   );

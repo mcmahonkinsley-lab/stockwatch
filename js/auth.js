@@ -70,6 +70,7 @@ async function enter(u) {
       showApp();
       $("view").innerHTML = '<p class="mut">Loading your stock…</p>';
       await load();
+      await squareReturn(); // finishing a Square connection, if we just came back from Square
     } else {
       showScreen("business");
       msg("Add your business name to finish setup.");

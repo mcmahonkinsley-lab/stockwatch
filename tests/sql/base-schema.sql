@@ -5,11 +5,12 @@
 -- Supabase basics
 create role anon nologin;
 create role authenticated nologin;
+create role service_role nologin bypassrls;
 create schema auth;
 create table auth.users (id uuid primary key, email text, email_confirmed_at timestamptz);
 create function auth.uid() returns uuid language sql stable as $$
   select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
-grant usage on schema public, auth to anon, authenticated;
+grant usage on schema public, auth to anon, authenticated, service_role;
 grant execute on function auth.uid() to anon, authenticated;
 
 -- Original Stockwatch tables
@@ -21,8 +22,9 @@ create table public.movements (id uuid primary key default gen_random_uuid(), bu
 create table public.menu_items (id uuid primary key default gen_random_uuid(), business_id uuid not null references public.businesses(id) on delete cascade, name text, price numeric default 0);
 create table public.menu_ingredients (id uuid primary key default gen_random_uuid(), business_id uuid not null references public.businesses(id) on delete cascade, menu_item_id uuid, product_id uuid, qty numeric);
 create table public.decisions (id uuid primary key default gen_random_uuid(), business_id uuid not null references public.businesses(id) on delete cascade, key text, kind text, product_id uuid, title text, status text, acted_at timestamptz, baseline jsonb, created_at timestamptz default now(), unique (business_id, key));
-grant select, insert, update, delete on all tables in schema public to anon, authenticated;
+grant select, insert, update, delete on all tables in schema public to anon, authenticated, service_role;
 alter default privileges in schema public grant select, insert, update, delete on tables to anon, authenticated;
+alter default privileges in schema public grant all on tables to service_role;
 
 -- Original owner-only rules (as they were in the live database)
 alter table public.businesses enable row level security;
