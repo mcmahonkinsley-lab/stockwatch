@@ -4,16 +4,34 @@ function msg(t) {
   $("amsg").textContent = t;
 }
 // One place that decides which screen is visible: "loading", "signin", "reset", "business", or "app".
+// Every element is optional: right after an update a browser can briefly mix a cached old page
+// with new scripts, and a missing element must never stop the app from starting.
 function showScreen(which) {
-  $("boot").style.display = which === "loading" ? "block" : "none";
-  $("auth").style.display =
-    which === "signin" || which === "reset" || which === "business" ? "block" : "none";
-  $("shell").style.display = which === "app" ? "block" : "none";
-  $("aform").hidden = which !== "signin";
-  $("pitch").hidden = which !== "signin";
-  $("demolink").hidden = which !== "signin";
-  $("rform").hidden = which !== "reset";
-  $("bform").hidden = which !== "business";
+  var set = function (id, fn) {
+    var el = $(id);
+    if (el) fn(el);
+  };
+  set("boot", function (el) {
+    el.style.display = which === "loading" ? "block" : "none";
+  });
+  set("auth", function (el) {
+    el.style.display =
+      which === "signin" || which === "reset" || which === "business" ? "block" : "none";
+  });
+  set("shell", function (el) {
+    el.style.display = which === "app" ? "block" : "none";
+  });
+  [
+    ["aform", "signin"],
+    ["pitch", "signin"],
+    ["demolink", "signin"],
+    ["rform", "reset"],
+    ["bform", "business"],
+  ].forEach(function (x) {
+    set(x[0], function (el) {
+      el.hidden = which !== x[1];
+    });
+  });
 }
 function showApp() {
   showScreen("app");
@@ -27,20 +45,25 @@ function showReset() {
 }
 async function enter(u) {
   user = u;
-  var r = await sb.from("businesses").select("id,name").eq("owner_id", u.id).limit(1);
-  if (r.error) {
+  try {
+    var r = await sb.from("businesses").select("id,name").eq("owner_id", u.id).limit(1);
+    if (r.error) {
+      showScreen("signin");
+      msg("Could not load your business: " + r.error.message);
+      return;
+    }
+    if (r.data.length) {
+      biz = r.data[0];
+      showApp();
+      $("view").innerHTML = '<p class="mut">Loading your stock…</p>';
+      await load();
+    } else {
+      showScreen("business");
+      msg("Add your business name to finish setup.");
+    }
+  } catch (e) {
     showScreen("signin");
-    msg("Could not load your business: " + r.error.message);
-    return;
-  }
-  if (r.data.length) {
-    biz = r.data[0];
-    showApp();
-    $("view").innerHTML = '<p class="mut">Loading your stock…</p>';
-    await load();
-  } else {
-    showScreen("business");
-    msg("Add your business name to finish setup.");
+    msg("Something went wrong loading Stockwatch: " + (e.message || e) + ". Refresh to try again.");
   }
 }
 // Disable a button while its request runs, so a double tap can't send it twice.
@@ -94,13 +117,14 @@ $("bsave").onclick = function () {
   });
 };
 var rec = /type=recovery/.test(location.hash + location.search);
-$("trydemo").onclick = function (e) {
-  e.preventDefault();
-  startDemo();
-  showApp();
-  view = "today";
-  render();
-};
+if ($("trydemo"))
+  $("trydemo").onclick = function (e) {
+    e.preventDefault();
+    startDemo();
+    showApp();
+    view = "today";
+    render();
+  };
 $("fp").onclick = async function (e) {
   e.preventDefault();
   var em = $("em").value.trim();
@@ -142,8 +166,8 @@ sb.auth
   .getSession()
   .then(function (r) {
     if (rec) return showReset();
-    if (r.data.session) enter(r.data.session.user);
-    else showAuth();
+    if (r.data && r.data.session) return enter(r.data.session.user);
+    showAuth();
   })
   .catch(function () {
     showAuth();

@@ -10,10 +10,20 @@
     <link rel="apple-touch-icon" href="apple-touch-icon.png" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="Stockwatch" />
-    <link rel="stylesheet" href="styles.css" />
+    <!-- ?v= is bumped on every release (scripts/bump-version.ps1) so browsers never mix old and new files -->
+    <link rel="stylesheet" href="styles.css?v=2026-11-29-1921" />
   </head>
   <body>
     <div id="boot" class="mut">Loading Stockwatch…</div>
+    <script>
+      // Safety net: if startup hasn't finished after 12 seconds, offer a reload instead of spinning forever.
+      setTimeout(function () {
+        var b = document.getElementById("boot");
+        if (b && b.style.display !== "none")
+          b.innerHTML =
+            'Stockwatch is taking longer than usual to load.<br /><br /><button onclick="location.reload()">Reload</button>';
+      }, 12000);
+    </script>
     <div id="auth">
       <h1 style="font-size: 34px; margin-bottom: 6px">Stockwatch</h1>
       <p class="mut" id="amsg">Sign in to see what to use, discount, and reorder today.</p>
@@ -61,16 +71,16 @@
     <dialog id="dlg"><form id="dform" method="dialog"></form></dialog>
     <div id="toast"></div>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <script src="js/core.js"></script>
-    <script src="js/data.js"></script>
-    <script src="js/views.js"></script>
-    <script src="js/finance.js"></script>
-    <script src="js/features.js"></script>
-    <script src="js/count.js"></script>
-    <script src="js/onboard.js"></script>
-    <script src="js/demo.js"></script>
-    <script src="js/events.js"></script>
-    <script src="js/auth.js"></script>
+    <script src="js/core.js?v=2026-11-29-1921"></script>
+    <script src="js/data.js?v=2026-11-29-1921"></script>
+    <script src="js/views.js?v=2026-11-29-1921"></script>
+    <script src="js/finance.js?v=2026-11-29-1921"></script>
+    <script src="js/features.js?v=2026-11-29-1921"></script>
+    <script src="js/count.js?v=2026-11-29-1921"></script>
+    <script src="js/onboard.js?v=2026-11-29-1921"></script>
+    <script src="js/demo.js?v=2026-11-29-1921"></script>
+    <script src="js/events.js?v=2026-11-29-1921"></script>
+    <script src="js/auth.js?v=2026-11-29-1921"></script>
     <script>
       if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
     </script>
