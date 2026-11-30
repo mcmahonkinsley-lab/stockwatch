@@ -27,6 +27,7 @@ means a test failed; open the **Actions** tab to see which one.
 | `square.test.mjs` | Square order parsing and matching, recording sales and recipes on a real Postgres engine, tokens off-limits, the Square card |
 | `month-end.test.mjs` | month-end math on a real Postgres engine (checked against a hand calculation), the Month end tab, accountant CSV, monthly email switch |
 | `orders.test.mjs` | purchase orders: create from reorders, send, receive with packs/short/damaged/late, credit request, Today due, who can see them (real Postgres) |
+| `launch.test.mjs` | a brand-new company: the getting-started checklist ticking off, hiding it, the Help page, Send feedback, privacy page, feedback rules (real Postgres) |
 | `digest.test.mjs` | monthly summary email, phone alert text, morning email: expiring, order today, price increases, subject and body, time zones |
 | `helpers.mjs` | the test browser and fake database |
 

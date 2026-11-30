@@ -6,6 +6,7 @@ import { loadApp, loadSample, show } from "./helpers.mjs";
 const app = await loadApp();
 const w = app.w;
 const SCREENS = [
+  "help",
   "today",
   "stock",
   "receive",
@@ -76,7 +77,8 @@ test("a brand-new business sees helpful empty screens", () => {
   }
   assert.match(show(app, "sales").textContent, /Add your products first/);
   assert.match(show(app, "waste").textContent, /Add your products first/);
-  assert.match(show(app, "today").textContent, /Get set up: 0 of 4 done/);
+  assert.match(show(app, "today").textContent, /Getting started: 0 of \d+ done/);
+  assert.match(show(app, "today").textContent, /Add your products/);
 });
 
 test("sign-in screen states", () => {

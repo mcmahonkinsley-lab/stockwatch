@@ -129,6 +129,7 @@ async function pushOn() {
     return render();
   }
   PUSHST = { biz: biz.id, status: "on", row: r.data };
+  bizFlag("push", true);
   render();
   toast("Phone alerts are on");
 }

@@ -97,45 +97,25 @@ function V_today() {
     creep = priceInfo().filter(function (x) {
       return x.ch >= 0.1;
     });
-  var steps = [
-      [SU.length > 0, "Add a supplier", "suppliers"],
-      [P.length > 0, "Receive your first delivery", "receive"],
-      [
-        P.some(function (p) {
-          return +p.sell_price > 0;
-        }),
-        "Set sell prices (Stock, then Edit)",
-        "stock",
-      ],
-      [
-        M.some(function (m) {
-          return m.type === "sold";
-        }),
-        "Log a sale",
-        "sales",
-      ],
-    ],
-    dn = steps.filter(function (x) {
-      return x[0];
-    }).length;
+  var gs = gettingStarted();
   var h =
     '<div class="mut" style="text-transform:uppercase;letter-spacing:.06em">' +
     new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" }) +
     '</div><h2 style="margin-bottom:12px">Today</h2>';
-  if (dn >= 4) h += installBanner(); // during setup, the checklist comes first
-  if (dn < 4)
-    h +=
-      '<div class="card" style="margin-bottom:14px;border-left:4px solid var(--sage)"><b>Get set up: ' +
-      dn +
-      " of 4 done</b><p class='mut' style='margin:2px 0 8px'>Each step unlocks more insights.</p><div class='row'>" +
-      steps
-        .map(function (x) {
-          return x[0]
-            ? '<span class="tag">✓ ' + x[1] + "</span>"
-            : "<button data-a='go' data-id='" + x[2] + "'>" + x[1] + "</button>";
-        })
-        .join("") +
-      "</div></div>";
+  h += gs.html; // the getting-started checklist (js/help.js), shown until it's done or hidden
+  if (!gs.showing) h += installBanner();
+  // Nothing stocked yet: "All clear" and a row of zeros would only mislead, so just point at step one.
+  if (!P.length && !SOFTFAIL.length)
+    return (
+      h +
+      (gs.showing
+        ? '<p class="mut">Once your products are in, this page shows what to use first, what to order and what you\'re losing to waste, every morning.</p>'
+        : '<div class="card"><b>No products yet.</b><p class="mut" style="margin:4px 0 10px">Add what you stock to see what to use, order and throw away each day.</p>' +
+          (can("edit") || ROLE === "owner"
+            ? '<button class="pri" data-a="go" data-id="receive">Add products</button>'
+            : '<span class="mut">Ask the owner to add products.</span>') +
+          "</div>")
+    );
   if (SOFTFAIL.length)
     h +=
       '<div class="card" style="margin-bottom:14px;border-left:4px solid var(--red)"><b>Some data could not be loaded:</b> ' +

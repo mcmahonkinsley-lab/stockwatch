@@ -378,6 +378,7 @@ async function applyCount() {
       }),
     });
   }
+  if (lines.length) bizFlag("counted", true); // ticks "Count what's on your shelves" on Today
   COUNT = { step: "done", area: COUNT.area, vals: {}, result: res };
   saveCount();
   await refresh();
