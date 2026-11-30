@@ -20,6 +20,18 @@ $("view").addEventListener("change", function (e) {
     e.target.form.price.value = pf && +pf.sell_price ? pf.sell_price : "";
     return;
   }
+  if (e.target.id === "al-on") {
+    saveAlerts({ email_enabled: e.target.checked });
+    return;
+  }
+  if (e.target.id === "al-urgent") {
+    saveAlerts({ only_urgent: e.target.checked });
+    return;
+  }
+  if (e.target.id === "al-hour") {
+    saveAlerts({ send_hour: +e.target.value });
+    return;
+  }
   if (e.target.id === "phs") {
     phsel = e.target.value;
     render();
@@ -443,6 +455,8 @@ $("view").onclick = async function (e) {
       render();
     } else if (a === "aitest") {
       await aiTest();
+    } else if (a === "altest") {
+      await alertTest();
     } else if (a === "madd") {
       menuForm();
     } else if (a === "dedit") {

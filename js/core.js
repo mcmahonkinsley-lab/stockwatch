@@ -28,7 +28,8 @@ var view = "today",
   DEC = [],
   FIND = [],
   phsel = "",
-  SOFTFAIL = [];
+  SOFTFAIL = [],
+  ALERTS = null; // morning email settings row; false if the alert_settings table is missing
 var NAV = [
     ["today", "Today"],
     ["stock", "Stock"],

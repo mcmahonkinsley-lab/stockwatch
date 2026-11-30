@@ -40,6 +40,14 @@ async function load() {
     soft(f("menu_items"), "menu_items"),
     soft(f("menu_ingredients"), "menu_ingredients"),
     soft(f("decisions"), "decisions"),
+    sb
+      .from("alert_settings")
+      .select("*")
+      .eq("business_id", biz.id)
+      .maybeSingle()
+      .then(function (x) {
+        return x.error ? { data: false } : x;
+      }),
   ]);
   var e = r.find(function (x) {
     return x.error;
@@ -57,6 +65,16 @@ async function load() {
   });
   MING = r[5].data;
   DEC = r[6].data;
+  ALERTS = r[7].data;
+  if (ALERTS === null) {
+    // First visit since morning emails launched: create default settings in the user's time zone.
+    var ins = await sb
+      .from("alert_settings")
+      .insert({ business_id: biz.id, timezone: browserTz() })
+      .select()
+      .single();
+    ALERTS = ins.error ? false : ins.data;
+  }
   render();
 }
 function mv(p, type, qty, value, reason, x) {
@@ -224,16 +242,14 @@ async function recv(o) {
   });
   if (rr.error) {
     if (!RPCMISSING.test(rr.error.message || "")) throw new Error(rr.error.message);
-    var r2 = await sb
-      .from("batches")
-      .insert({
-        business_id: biz.id,
-        product_id: p.id,
-        qty: o.qty,
-        cost: o.cost || 0,
-        exp: o.exp || null,
-        supplier: o.supplier || null,
-      });
+    var r2 = await sb.from("batches").insert({
+      business_id: biz.id,
+      product_id: p.id,
+      qty: o.qty,
+      cost: o.cost || 0,
+      exp: o.exp || null,
+      supplier: o.supplier || null,
+    });
     if (r2.error) throw new Error(r2.error.message);
     histErr(await mv(p, "received", o.qty, o.qty * (o.cost || 0), o.supplier));
   }

@@ -1,0 +1,442 @@
+// Stockwatch morning digest.
+// Runs every hour (Supabase cron). For each business whose local time matches its chosen
+// send hour, it emails the owner what is expiring, what to order today, and price increases.
+// Signed-in users can also call it with { test: true } to get their own digest right away.
+//
+// Secrets (Edge Functions -> Secrets):
+//   GMAIL_APP_PASSWORD  Gmail app password for the sending account (required)
+//   DIGEST_SECRET       shared secret the cron job sends in the x-digest-secret header (required)
+//   GMAIL_USER          sending Gmail address (optional, defaults below)
+//   APP_URL             link to the app (optional, defaults below)
+// "Verify JWT" must be OFF for this function: it checks the cron secret or the user's token itself.
+
+import { createClient } from "npm:@supabase/supabase-js@2";
+import nodemailer from "npm:nodemailer@6";
+
+const APP_URL = Deno.env.get("APP_URL") || "https://stockwatch-app.github.io/stockwatch/";
+const GMAIL_USER = Deno.env.get("GMAIL_USER") || "stockwatch.helper@gmail.com";
+const DEFAULT_TZ = "America/Chicago";
+
+const cors = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+const json = (b: unknown, s = 200) =>
+  new Response(JSON.stringify(b), {
+    status: s,
+    headers: { ...cors, "Content-Type": "application/json" },
+  });
+
+// --- digest logic start ---
+type Product = {
+  id: string;
+  name: string;
+  unit: string;
+  min_qty: number | null;
+  supplier_id: string | null;
+};
+type Batch = { product_id: string; qty: number; cost: number | null; exp: string | null };
+type Move = {
+  product_id: string | null;
+  type: string;
+  qty: number;
+  value: number | null;
+  reason: string | null;
+  created_at: string;
+};
+type Supplier = { id: string; name: string; lead_days: number | null };
+
+const DAY = 864e5;
+
+export function localParts(tz: string, now: Date): { date: string; hour: number; tz: string } {
+  let zone = tz || DEFAULT_TZ;
+  let parts: Intl.DateTimeFormatPart[];
+  try {
+    parts = new Intl.DateTimeFormat("en-CA", {
+      timeZone: zone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      hour12: false,
+    }).formatToParts(now);
+  } catch (_) {
+    zone = DEFAULT_TZ;
+    return localParts(zone, now);
+  }
+  const get = (t: string) => parts.find((p) => p.type === t)?.value || "";
+  return {
+    date: `${get("year")}-${get("month")}-${get("day")}`,
+    hour: Number(get("hour")) % 24,
+    tz: zone,
+  };
+}
+
+function daysBetween(from: string, to: string): number {
+  const [y1, m1, d1] = from.split("-").map(Number);
+  const [y2, m2, d2] = to.slice(0, 10).split("-").map(Number);
+  return Math.round((Date.UTC(y2, m2 - 1, d2) - Date.UTC(y1, m1 - 1, d1)) / DAY);
+}
+
+export type Digest = {
+  expiring: { name: string; unit: string; qty: number; value: number; days: number }[];
+  reorder: {
+    name: string;
+    unit: string;
+    order: number;
+    onHand: number;
+    daysLeft: number | null;
+    supplier: string;
+  }[];
+  prices: {
+    name: string;
+    unit: string;
+    prev: number;
+    last: number;
+    pct: number;
+    supplier: string;
+  }[];
+  urgentCount: number;
+};
+
+export function buildDigest(d: {
+  products: Product[];
+  batches: Batch[];
+  moves: Move[];
+  suppliers: Supplier[];
+  today: string; // YYYY-MM-DD in the business's time zone
+  now: number; // ms
+}): Digest {
+  const { products, batches, moves, suppliers, today, now } = d;
+  const byId = new Map(products.map((p) => [p.id, p]));
+
+  // Expired, expiring today, or expiring tomorrow
+  const expiring: Digest["expiring"] = [];
+  for (const b of batches) {
+    if (!b.exp || !(+b.qty > 0)) continue;
+    const p = byId.get(b.product_id);
+    if (!p) continue;
+    const days = daysBetween(today, b.exp);
+    if (days <= 1)
+      expiring.push({
+        name: p.name,
+        unit: p.unit,
+        qty: +b.qty,
+        value: +b.qty * (+(b.cost ?? 0) || 0),
+        days,
+      });
+  }
+  expiring.sort((a, b) => a.days - b.days || b.value - a.value);
+
+  // Order today (same rules as the app's Reorder list: run out before a delivery could arrive)
+  const reorder: Digest["reorder"] = [];
+  for (const p of products) {
+    const s = suppliers.find((x) => x.id === p.supplier_id);
+    const lead = s ? +(s.lead_days ?? 0) || 2 : 2;
+    const mv = moves.filter((m) => m.product_id === p.id);
+    const first = mv.length ? Math.min(...mv.map((m) => new Date(m.created_at).getTime())) : now;
+    const span = Math.max(7, Math.min(28, (now - first) / DAY));
+    const used = mv
+      .filter(
+        (m) =>
+          (m.type === "used" || m.type === "wasted" || m.type === "sold") &&
+          new Date(m.created_at).getTime() > now - 28 * DAY,
+      )
+      .reduce((a, m) => a + +m.qty, 0);
+    const perDay = used / (span / 7) / 7;
+    const onHand = batches.filter((b) => b.product_id === p.id).reduce((a, b) => a + +b.qty, 0);
+    const min = +(p.min_qty ?? 0) || 0;
+    const point = Math.max(perDay * (lead + 2), min);
+    if (!(point > 0) || onHand > point) continue;
+    let order = Math.max(1, Math.ceil(perDay * (lead + 7) + min - onHand));
+    if (perDay === 0) order = Math.max(1, Math.ceil(min * 2 - onHand));
+    const left = perDay > 0 ? onHand / perDay : null;
+    const by = left === null ? 0 : Math.floor(left - lead);
+    if (by <= 0)
+      reorder.push({
+        name: p.name,
+        unit: p.unit,
+        order,
+        onHand: Math.round(onHand * 100) / 100,
+        daysLeft: left === null ? null : Math.round(left),
+        supplier: s?.name || "",
+      });
+  }
+
+  // Price increases on deliveries received in the last 24 hours (10% or more over the one before)
+  const prices: Digest["prices"] = [];
+  for (const p of products) {
+    const rc = moves
+      .filter(
+        (m) => m.product_id === p.id && m.type === "received" && +m.qty > 0 && +(m.value ?? 0) > 0,
+      )
+      .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+    if (rc.length < 2 || now - new Date(rc[0].created_at).getTime() > DAY) continue;
+    const u0 = +(rc[0].value ?? 0) / +rc[0].qty;
+    const u1 = +(rc[1].value ?? 0) / +rc[1].qty;
+    const ch = (u0 - u1) / u1;
+    if (ch >= 0.1)
+      prices.push({
+        name: p.name,
+        unit: p.unit,
+        prev: u1,
+        last: u0,
+        pct: Math.round(ch * 100),
+        supplier: rc[0].reason || "",
+      });
+  }
+
+  return { expiring, reorder, prices, urgentCount: expiring.length + reorder.length };
+}
+
+const esc = (s: unknown) =>
+  String(s ?? "").replace(
+    /[&<>"']/g,
+    (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!,
+  );
+const money = (n: number) => "$" + (Math.round(n * 100) / 100).toFixed(2);
+const qtyStr = (n: number) => String(Math.round(n * 100) / 100);
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+function expiryLabel(days: number): string {
+  if (days < 0) return `Expired ${plural(-days, "day", "days")} ago`;
+  if (days === 0) return "Expires today";
+  return "Expires tomorrow";
+}
+
+export function renderEmail(bizName: string, dg: Digest, today: string, test: boolean) {
+  const bits: string[] = [];
+  const expired = dg.expiring.filter((x) => x.days < 0).length;
+  const soon = dg.expiring.length - expired;
+  if (expired) bits.push(`${expired} expired`);
+  if (soon) bits.push(`${soon} expiring soon`);
+  if (dg.reorder.length) bits.push(`${dg.reorder.length} to order today`);
+  if (!dg.urgentCount && dg.prices.length)
+    bits.push(plural(dg.prices.length, "price increase", "price increases"));
+  const subject =
+    (test ? "[Test] " : "") + "Stockwatch: " + (bits.length ? bits.join(", ") : "all clear today");
+
+  const dateLabel = new Date(today + "T12:00:00Z").toLocaleDateString("en-US", {
+    weekday: "long",
+    month: "long",
+    day: "numeric",
+    timeZone: "UTC",
+  });
+  const section = (color: string, title: string, rows: string[]) =>
+    rows.length
+      ? `<h3 style="color:${color};font-size:16px;margin:22px 0 8px">${title}</h3>` +
+        `<table style="width:100%;border-collapse:collapse;font-size:14px">${rows.join("")}</table>`
+      : "";
+  const row = (left: string, right: string) =>
+    `<tr><td style="padding:8px 0;border-bottom:1px solid #e6e9e3">${left}</td>` +
+    `<td style="padding:8px 0;border-bottom:1px solid #e6e9e3;text-align:right;color:#68736b;white-space:nowrap">${right}</td></tr>`;
+
+  const expRows = dg.expiring.map((x) =>
+    row(
+      `<b>${esc(x.name)}</b><br><span style="color:#68736b">${qtyStr(x.qty)} ${esc(x.unit)}${x.value ? " · " + money(x.value) : ""}</span>`,
+      expiryLabel(x.days),
+    ),
+  );
+  const ordRows = dg.reorder.map((x) =>
+    row(
+      `<b>${esc(x.name)}</b><br><span style="color:#68736b">${qtyStr(x.onHand)} ${esc(x.unit)} left${x.daysLeft !== null ? `, about ${plural(x.daysLeft, "day", "days")}` : ""}${x.supplier ? " · " + esc(x.supplier) : ""}</span>`,
+      `Order ${x.order} ${esc(x.unit)}`,
+    ),
+  );
+  const priceRows = dg.prices.map((x) =>
+    row(
+      `<b>${esc(x.name)}</b><br><span style="color:#68736b">${money(x.prev)} → ${money(x.last)} per ${esc(x.unit)}${x.supplier ? " · " + esc(x.supplier) : ""}</span>`,
+      `Up ${x.pct}%`,
+    ),
+  );
+
+  const atRisk = dg.expiring.reduce((a, x) => a + x.value, 0);
+  const intro = dg.urgentCount
+    ? `<p style="margin:0 0 4px">Here is what needs attention today${atRisk ? `. <b>${money(atRisk)}</b> of stock is expired or about to expire` : ""}.</p>`
+    : `<p style="margin:0 0 4px"><b>All clear.</b> Nothing is expiring in the next day and nothing needs ordering today.</p>`;
+
+  const html =
+    `<div style="font-family:Segoe UI,Arial,sans-serif;max-width:560px;margin:0 auto;color:#28332c">` +
+    `<div style="color:#68736b;font-size:12px;text-transform:uppercase;letter-spacing:.06em">${esc(dateLabel)}</div>` +
+    `<h2 style="color:#46634e;margin:4px 0 12px">Good morning, ${esc(bizName)}</h2>` +
+    intro +
+    section("#a64e48", "Use or throw away", expRows) +
+    section("#a64e48", "Order today", ordRows) +
+    section("#94723c", "Supplier price increases", priceRows) +
+    `<p style="margin:26px 0"><a href="${APP_URL}" style="background:#66816d;color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none;font-weight:600">Open Stockwatch</a></p>` +
+    `<p style="color:#68736b;font-size:12px">You get this because the morning email is on for ${esc(bizName)}. Turn it off or change the time in Stockwatch under More.</p>` +
+    `</div>`;
+
+  const lines = [`Good morning, ${bizName} (${dateLabel})`, ""];
+  if (!dg.urgentCount)
+    lines.push("All clear. Nothing is expiring in the next day and nothing needs ordering today.");
+  if (dg.expiring.length) {
+    lines.push("USE OR THROW AWAY");
+    for (const x of dg.expiring)
+      lines.push(`- ${x.name}: ${qtyStr(x.qty)} ${x.unit}, ${expiryLabel(x.days).toLowerCase()}`);
+    lines.push("");
+  }
+  if (dg.reorder.length) {
+    lines.push("ORDER TODAY");
+    for (const x of dg.reorder)
+      lines.push(`- ${x.name}: order ${x.order} ${x.unit} (${qtyStr(x.onHand)} left)`);
+    lines.push("");
+  }
+  if (dg.prices.length) {
+    lines.push("SUPPLIER PRICE INCREASES");
+    for (const x of dg.prices)
+      lines.push(`- ${x.name}: ${money(x.prev)} -> ${money(x.last)} per ${x.unit} (up ${x.pct}%)`);
+    lines.push("");
+  }
+  lines.push(`Open Stockwatch: ${APP_URL}`);
+  return { subject, html, text: lines.join("\n") };
+}
+// --- digest logic end ---
+
+type Settings = {
+  business_id: string;
+  email_enabled: boolean;
+  only_urgent: boolean;
+  send_hour: number;
+  timezone: string;
+  last_sent_on: string | null;
+  last_test_at: string | null;
+};
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
+  try {
+    const admin = createClient(
+      Deno.env.get("SUPABASE_URL")!,
+      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
+      {
+        auth: { persistSession: false },
+      },
+    );
+    const pass = Deno.env.get("GMAIL_APP_PASSWORD");
+    if (!pass) return json({ error: "The GMAIL_APP_PASSWORD secret is missing in Supabase." }, 500);
+    const mailer = nodemailer.createTransport({
+      host: "smtp.gmail.com",
+      port: 465,
+      secure: true,
+      auth: { user: GMAIL_USER, pass: pass.replace(/\s+/g, "") },
+    });
+
+    const secret = Deno.env.get("DIGEST_SECRET");
+    const isCron = !!secret && req.headers.get("x-digest-secret") === secret;
+    const now = new Date();
+
+    let businesses: { id: string; name: string; owner_id: string }[] = [];
+    let test = false;
+    if (isCron) {
+      const r = await admin.from("businesses").select("id,name,owner_id");
+      if (r.error) throw r.error;
+      businesses = r.data || [];
+    } else {
+      const token = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
+      const { data } = token ? await admin.auth.getUser(token) : { data: { user: null } };
+      if (!data.user) return json({ error: "Please sign in again." }, 401);
+      const r = await admin
+        .from("businesses")
+        .select("id,name,owner_id")
+        .eq("owner_id", data.user.id)
+        .limit(1);
+      if (r.error) throw r.error;
+      if (!r.data?.length) return json({ error: "No business found for this account." }, 404);
+      businesses = r.data;
+      test = true;
+    }
+
+    const sr = await admin
+      .from("alert_settings")
+      .select("*")
+      .in(
+        "business_id",
+        businesses.map((b) => b.id),
+      );
+    if (sr.error)
+      throw new Error(
+        "Could not read alert_settings (did you run the setup SQL?): " + sr.error.message,
+      );
+    const settings = new Map((sr.data as Settings[]).map((s) => [s.business_id, s]));
+
+    const result = { sent: 0, skipped: 0, errors: [] as string[] };
+    for (const b of businesses) {
+      const s: Settings = settings.get(b.id) || {
+        business_id: b.id,
+        email_enabled: true,
+        only_urgent: false,
+        send_hour: 7,
+        timezone: DEFAULT_TZ,
+        last_sent_on: null,
+        last_test_at: null,
+      };
+      const local = localParts(s.timezone, now);
+
+      if (test) {
+        if (s.last_test_at && now.getTime() - new Date(s.last_test_at).getTime() < 60_000)
+          return json({ error: "You just sent a test. Please wait a minute and try again." }, 429);
+      } else if (!s.email_enabled || local.hour !== s.send_hour || s.last_sent_on === local.date) {
+        result.skipped++;
+        continue;
+      }
+
+      try {
+        const since = new Date(now.getTime() - 35 * DAY).toISOString();
+        const [p, bt, mv, su, owner] = await Promise.all([
+          admin.from("products").select("id,name,unit,min_qty,supplier_id").eq("business_id", b.id),
+          admin.from("batches").select("product_id,qty,cost,exp").eq("business_id", b.id),
+          admin
+            .from("movements")
+            .select("product_id,type,qty,value,reason,created_at")
+            .eq("business_id", b.id)
+            .gte("created_at", since)
+            .limit(10000),
+          admin.from("suppliers").select("id,name,lead_days").eq("business_id", b.id),
+          admin.auth.admin.getUserById(b.owner_id),
+        ]);
+        for (const r of [p, bt, mv, su]) if (r.error) throw r.error;
+        const to = owner.data?.user?.email;
+        if (!to) throw new Error("owner has no email");
+
+        const dg = buildDigest({
+          products: p.data as Product[],
+          batches: bt.data as Batch[],
+          moves: mv.data as Move[],
+          suppliers: su.data as Supplier[],
+          today: local.date,
+          now: now.getTime(),
+        });
+
+        const mark = test ? { last_test_at: now.toISOString() } : { last_sent_on: local.date };
+        if (!test && s.only_urgent && dg.urgentCount === 0) {
+          await admin.from("alert_settings").upsert({ business_id: b.id, ...mark });
+          result.skipped++;
+          continue;
+        }
+
+        const mail = renderEmail(b.name, dg, local.date, test);
+        await mailer.sendMail({
+          from: `"Stockwatch" <${GMAIL_USER}>`,
+          to,
+          subject: mail.subject,
+          html: mail.html,
+          text: mail.text,
+        });
+        await admin.from("alert_settings").upsert({ business_id: b.id, ...mark });
+        result.sent++;
+        console.log(`Sent digest to business ${b.id}: ${mail.subject}`);
+      } catch (e) {
+        const msg = String((e as Error).message || e).slice(0, 200);
+        console.error(`Digest failed for business ${b.id}: ${msg}`);
+        result.errors.push(msg);
+        if (test) return json({ error: "Could not send: " + msg }, 502);
+      }
+    }
+    return json(result);
+  } catch (e) {
+    console.error(e);
+    return json({ error: "Server error: " + String((e as Error).message || e).slice(0, 200) }, 500);
+  }
+});

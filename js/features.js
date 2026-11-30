@@ -942,9 +942,83 @@ function V_more() {
     '</b><br><span class="mut">' +
     esc(user.email) +
     '</span></p><div class="row"><button data-a="go" data-id="menu">Menu &amp; recipes</button><button data-a="go" data-id="waste">Waste log</button><button data-a="exp">Export stock to CSV</button><button class="bad" data-a="out">Sign out</button></div></div><p class="mut">Team members and multiple locations are coming next.</p><div class="card" style="margin-top:12px"><b>AI connection</b><p class="mut" style="margin:2px 0 8px">Checks that the AI function is reachable and answering. Imports still work without it.</p><button data-a="aitest">Test AI connection</button><div id="aitest" style="margin-top:8px"></div></div>' +
+    alertsCard() +
     installCard() +
-    '<p class="mut">Stockwatch version 2026-11-28 · data integrity update</p>'
+    '<p class="mut">Stockwatch version 2026-11-29 · morning email</p>'
   );
+}
+
+/* ---------- morning email settings ---------- */
+function browserTz() {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || "America/Chicago";
+  } catch (e) {
+    return "America/Chicago";
+  }
+}
+function hourLabel(h) {
+  return (h % 12 || 12) + ":00 " + (h < 12 ? "am" : "pm");
+}
+function alertsCard() {
+  if (ALERTS === false)
+    return '<div class="card" style="margin-top:12px"><b>Morning email</b><p class="mut" style="margin:2px 0 0">Not set up yet. Run the morning email SQL in Supabase, then reload.</p></div>';
+  if (!ALERTS) return "";
+  var a = ALERTS,
+    hours = "";
+  for (var h = 4; h <= 11; h++)
+    hours +=
+      '<option value="' +
+      h +
+      '"' +
+      (+a.send_hour === h ? " selected" : "") +
+      ">" +
+      hourLabel(h) +
+      "</option>";
+  return (
+    '<div class="card" style="margin-top:12px"><b>Morning email</b>' +
+    '<p class="mut" style="margin:2px 0 8px">A short email each morning with what is expired or expiring, what to order today, and supplier price increases. Sent to ' +
+    esc(user.email) +
+    ".</p>" +
+    '<label class="row" style="font-weight:500"><input id="al-on" type="checkbox" style="width:auto"' +
+    (a.email_enabled ? " checked" : "") +
+    "> Send me the morning email</label>" +
+    '<label class="row" style="font-weight:500"><input id="al-urgent" type="checkbox" style="width:auto"' +
+    (a.only_urgent ? " checked" : "") +
+    "> Only when something is urgent (expiring or needs ordering)</label>" +
+    '<div class="form" style="margin-top:8px"><label>Send at<select id="al-hour">' +
+    hours +
+    "</select></label></div>" +
+    '<p class="mut" style="margin:8px 0">Time zone: ' +
+    esc(a.timezone) +
+    '</p><button data-a="altest">Send a test email now</button><div id="altest" class="mut" style="margin-top:8px"></div></div>'
+  );
+}
+async function saveAlerts(patch) {
+  patch.timezone = browserTz();
+  patch.updated_at = new Date().toISOString();
+  var r = await sb.from("alert_settings").update(patch).eq("business_id", biz.id).select().single();
+  if (r.error) return toast("Could not save: " + r.error.message);
+  ALERTS = r.data;
+  toast("Email settings saved");
+}
+async function alertTest() {
+  var o = $("altest");
+  o.textContent = "Sending…";
+  var r = await sb.functions.invoke("morning-digest", { body: { test: true } }),
+    m = r.data && r.data.error;
+  if (!m && r.error) {
+    m = r.error.message || "unknown error";
+    try {
+      var j = await r.error.context.json();
+      m = j.error || j.message || m;
+    } catch (x) {}
+  }
+  if (m) {
+    o.innerHTML = '<b style="color:var(--red)">Not sent.</b> ' + esc(m);
+    return;
+  }
+  o.innerHTML =
+    '<b style="color:var(--sage2)">Sent.</b> Check ' + esc(user.email) + " (and your spam folder).";
 }
 function render() {
   $("nav").innerHTML =
