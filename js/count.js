@@ -149,7 +149,17 @@ function countScreen() {
           esc(p.name) +
           ' count"><button class="cbtn" data-c="inc" data-id="' +
           p.id +
-          '" aria-label="One more">+</button></span></div>'
+          '" aria-label="One more">+</button>' +
+          (hasPack(p)
+            ? '<button class="cbtn cpack" data-c="incpack" data-id="' +
+              p.id +
+              '" aria-label="Add one ' +
+              esc(p.pack_unit) +
+              '">+1 ' +
+              esc(p.pack_unit) +
+              "</button>"
+            : "") +
+          "</span></div>"
         );
       })
       .join("") +
@@ -422,10 +432,11 @@ $("view").addEventListener("click", async function (e) {
   if (!t) return;
   var c = t.dataset.c,
     id = t.dataset.id;
-  if (c === "inc" || c === "dec") {
+  if (c === "inc" || c === "dec" || c === "incpack") {
     var inp = document.querySelector('.cnt[data-id="' + id + '"]'),
       cur = inp.value === "" ? 0 : +inp.value,
-      nv = Math.max(0, num(cur + (c === "inc" ? 1 : -1)));
+      step = c === "incpack" ? +prod(id).pack_size : c === "inc" ? 1 : -1,
+      nv = Math.max(0, num(cur + step));
     inp.value = nv;
     COUNT.vals[id] = nv;
     saveCount();

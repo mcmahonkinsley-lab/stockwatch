@@ -42,7 +42,15 @@ function V_product() {
     "</h2>" +
     (lw ? '<span class="tag r">' + (t > 0 ? "Low stock" : "Out of stock") + "</span>" : "") +
     '</div><p class="mut" style="margin:0 0 14px">' +
-    [p.category, p.area, sup && sup.name].filter(Boolean).map(esc).join(" · ") +
+    [
+      p.category,
+      p.area,
+      sup && sup.name,
+      hasPack(p) && "comes in " + p.pack_unit + "s of " + num(+p.pack_size) + " " + p.unit,
+    ]
+      .filter(Boolean)
+      .map(esc)
+      .join(" · ") +
     "</p>";
 
   h +=

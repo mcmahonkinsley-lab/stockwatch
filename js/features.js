@@ -642,6 +642,7 @@ function recs() {
     if (!(rp > 0) || on > rp) return;
     var q = Math.max(1, Math.ceil(d * (lead + 7) + mn - on));
     if (d === 0) q = Math.max(1, Math.ceil(mn * 2 - on));
+    if (hasPack(p)) q = Math.ceil(q / +p.pack_size) * +p.pack_size; // suppliers sell whole packs
     var out = d > 0 ? on / d : null;
     o.push({
       p: p,
@@ -674,11 +675,14 @@ function rrow(r) {
     '">' +
     (r.by <= 0 ? "Order today" : "Order in " + r.by + "d") +
     "</span><b>Order " +
-    r.q +
-    " " +
-    esc(r.p.unit) +
+    esc(orderQty(r)) +
     "</b></span></div>"
   );
+}
+// "2 case (48 bottle)" when the product comes in packs, otherwise "48 bottle".
+function orderQty(r) {
+  var base = num(r.q) + " " + r.p.unit;
+  return hasPack(r.p) ? packText(r.p, r.q) + " (" + base + ")" : base;
 }
 function ordTxt(l, s) {
   return (
@@ -687,7 +691,7 @@ function ordTxt(l, s) {
     ",\n\nI'd like to order:\n" +
     l
       .map(function (r) {
-        return "- " + r.p.name + ": " + r.q + " " + r.p.unit;
+        return "- " + r.p.name + ": " + orderQty(r);
       })
       .join("\n") +
     "\n\nThank you,\n" +

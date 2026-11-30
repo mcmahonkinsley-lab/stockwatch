@@ -1445,17 +1445,10 @@ function V_insights() {
       card("Busy hours", HM.html) +
       card("Where each product goes", usage_h) +
       card(
-        "Popularity vs margin",
-        ss.length >= 3
-          ? scatter(ss, avgU, avgM) +
-              '<div class="mut">Top right: protect. Bottom right: raise the price. Top left: promote. Bottom left: reconsider.</div>'
-          : '<div class="mut">Appears after sales are logged for at least 3 products with sell prices.</div>',
-      ) +
-      card(
-        "Waste by reason",
+        "Waste by category",
         donut(
           group(w, function (m) {
-            return m.reason || "Other";
+            return (prod(m.product_id) || {}).category || "Other";
           }),
         ),
       ) +
@@ -1667,11 +1660,29 @@ function editP(p) {
       { k: "supplier", l: "Supplier", options: ["None"].concat(nm), v: cur },
       { k: "min_qty", l: "Minimum stock (reorder alert)", t: "number", v: p.min_qty },
       { k: "sell_price", l: "Sell price per unit ($)", t: "number", v: p.sell_price },
-    ].concat(
-      areasReady()
-        ? [{ k: "area", l: "Storage area (for counts), e.g. Walk-in cooler", v: p.area || "" }]
-        : [],
-    ),
+    ]
+      .concat(
+        areasReady()
+          ? [{ k: "area", l: "Storage area (for counts), e.g. Walk-in cooler", v: p.area || "" }]
+          : [],
+      )
+      .concat(
+        packReady()
+          ? [
+              {
+                k: "pack_unit",
+                l: "Comes in (pack your supplier sells), e.g. case",
+                v: p.pack_unit || "",
+              },
+              {
+                k: "pack_size",
+                l: "How many " + p.unit + " in one pack",
+                t: "number",
+                v: p.pack_size || "",
+              },
+            ]
+          : [],
+      ),
     async function (o) {
       var upd = {
         name: o.name.trim(),
@@ -1687,6 +1698,15 @@ function editP(p) {
           ).id || null,
       };
       if ("area" in o) upd.area = o.area.trim() || null;
+      if ("pack_unit" in o) {
+        var pu = o.pack_unit.trim() ? normUnit(o.pack_unit) : "",
+          ps = +o.pack_size;
+        if (pu && !(ps > 0)) return toast("Enter how many " + p.unit + " come in one " + pu + ".");
+        if (pu && pu.toLowerCase() === normUnit(upd.unit).toLowerCase())
+          return toast("The pack should be different from the stock unit (" + upd.unit + ").");
+        upd.pack_unit = pu || null;
+        upd.pack_size = pu ? ps : null;
+      }
       var r = await sb.from("products").update(upd).eq("id", p.id);
       if (r.error) return toast(r.error.message);
       await refresh();
@@ -1952,50 +1972,33 @@ function donut(a) {
     "</div></div>"
   );
 }
+// Where each sales dollar goes, as labeled bars (plain HTML so labels never overlap or get cut off).
 function waterfall(rev, cogs, wst) {
-  var net = Math.max(0, rev - cogs - wst),
-    H = 130,
-    st = [
-      ["Sales", 0, rev, "#66816d", rev],
-      ["Ingredients", rev - cogs, rev, "#94723c", cogs],
-      ["Waste", Math.max(0, rev - cogs - wst), rev - cogs, "#a64e48", wst],
-      ["Left over", 0, net, "#46634e", net],
+  var net = rev - cogs - wst,
+    rows = [
+      ["Sales", rev, "var(--sage)"],
+      ["Ingredients", cogs, "var(--gold)"],
+      ["Waste", wst, "var(--red)"],
+      ["Left over", net, "var(--sage2)"],
     ];
   return (
-    '<svg viewBox="0 0 330 ' +
-    (H + 36) +
-    '" width="100%">' +
-    st
+    rows
       .map(function (x, i) {
-        var y = H - (x[2] / rev) * H + 14,
-          h = Math.max(2, ((x[2] - x[1]) / rev) * H),
-          px = 10 + i * 80;
+        var pct = rev ? Math.round((x[1] / rev) * 100) : 0;
         return (
-          '<rect x="' +
-          px +
-          '" y="' +
-          y +
-          '" width="60" height="' +
-          h +
-          '" rx="4" fill="' +
-          x[3] +
-          '"></rect><text x="' +
-          (px + 30) +
-          '" y="' +
-          (y - 4) +
-          '" text-anchor="middle" font-size="11" font-weight="700" fill="#28332c">' +
-          money(x[4]) +
-          '</text><text x="' +
-          (px + 30) +
-          '" y="' +
-          (H + 30) +
-          '" text-anchor="middle" font-size="10" fill="#68736b">' +
+          '<div style="margin-bottom:12px"><div class="row sp"><span>' +
           x[0] +
-          "</text>"
+          (i ? ' <span class="mut">' + pct + "%</span>" : "") +
+          "</span><b>" +
+          money(x[1]) +
+          '</b></div><div class="bar" style="width:' +
+          Math.max(2, Math.min(100, rev ? (Math.max(0, x[1]) / rev) * 100 : 0)) +
+          "%;background:" +
+          x[2] +
+          '"></div></div>'
         );
       })
-      .join("") +
-    '</svg><div class="mut">Before labor, rent, and other costs.</div>'
+      .join("") + '<div class="mut">Before labor, rent, and other costs.</div>'
   );
 }
 function lineChart(r, p) {

@@ -249,15 +249,35 @@ async function recv(o) {
   var pre = P.find(function (x) {
     return x.name.toLowerCase() === o.name.toLowerCase();
   });
-  if (pre && o.unit && pre.unit && o.unit.toLowerCase() !== normUnit(pre.unit).toLowerCase())
-    throw new Error(
-      pre.name +
-        " is stocked in " +
-        pre.unit +
-        ", but this row says " +
-        o.unit +
-        ". Convert the quantity first so stock stays accurate.",
-    );
+  if (pre && o.unit && pre.unit && o.unit.toLowerCase() !== normUnit(pre.unit).toLowerCase()) {
+    // A pack size typed in the import review ("1 case = 24 bottle") is saved on the product first.
+    if (o.pack > 0) {
+      var sp = await sb
+        .from("products")
+        .update({ pack_unit: o.unit, pack_size: o.pack })
+        .eq("id", pre.id);
+      if (sp.error) throw new Error("Could not save the pack size: " + sp.error.message);
+      pre.pack_unit = o.unit;
+      pre.pack_size = o.pack;
+    }
+    var conv = packConvert(pre, o.qty, o.cost, o.unit);
+    if (!conv)
+      throw new Error(
+        pre.name +
+          " is stocked in " +
+          pre.unit +
+          ", but this row says " +
+          o.unit +
+          ". Tap the product, then Edit, and set how many " +
+          pre.unit +
+          " come in one " +
+          o.unit +
+          ". Then import again.",
+      );
+    o.qty = conv.qty;
+    o.cost = conv.cost;
+    o.unit = conv.unit;
+  }
   if (o.supplier && o.supplier.trim() && !sid(o.supplier)) {
     var rs = await sb
       .from("suppliers")
@@ -352,8 +372,51 @@ function normUnit(u) {
     sleeves: "sleeve",
     doz: "dozen",
     dozens: "dozen",
+    dz: "dozen",
+    cs: "case",
+    ca: "case",
+    ctn: "carton",
+    cartons: "carton",
+    pt: "pint",
+    pints: "pint",
+    pk: "pack",
+    pkg: "pack",
+    packs: "pack",
+    bx: "box",
+    btl: "bottle",
+    bt: "bottle",
+    cans: "can",
+    jars: "jar",
+    tubs: "tub",
+    bunches: "bunch",
+    loaves: "loaf",
+    each: "each",
   };
-  return m[u.toLowerCase()] || u;
+  var k = u.toLowerCase();
+  return m[k] || (k === "l" ? "L" : k);
+}
+// Pack sizes: a product stocked in bottles can "come in" cases of 24.
+function hasPack(p) {
+  return !!(p && +p.pack_size > 0 && p.pack_unit);
+}
+function packReady() {
+  return !P.length || "pack_size" in P[0];
+}
+// Converts a quantity in the product's pack unit (2 case @ $36) into its stock unit (48 bottle @ $1.50).
+// Returns null when the unit is neither the stock unit nor the pack unit.
+function packConvert(p, qty, cost, unit) {
+  var u = normUnit(unit);
+  if (u.toLowerCase() === normUnit(p.unit).toLowerCase())
+    return { qty: qty, cost: cost, unit: p.unit };
+  if (!hasPack(p) || u.toLowerCase() !== normUnit(p.pack_unit).toLowerCase()) return null;
+  var n = +p.pack_size;
+  return { qty: num(qty * n), cost: Math.round(((+cost || 0) / n) * 10000) / 10000, unit: p.unit };
+}
+// "2 case (48 bottle)" style text for an amount in stock units.
+function packText(p, qty) {
+  if (!hasPack(p) || !(qty > 0)) return "";
+  var packs = qty / +p.pack_size;
+  return num(packs) + " " + p.pack_unit;
 }
 function ld() {
   var d = new Date();
@@ -596,6 +659,32 @@ function matchProduct(name) {
     null
   );
 }
+// In the import review: when a row's unit is not the product's stock unit, either show the conversion
+// ("= 48 bottle") or ask for the pack size once ("1 case = [ ] bottle"), which is saved on import.
+function packHint(m, x) {
+  if (!m || !x.unit) return "";
+  var u = normUnit(x.unit);
+  if (u.toLowerCase() === normUnit(m.unit).toLowerCase()) return "";
+  var conv = packConvert(m, +x.qty || 0, +x.cost || 0, u);
+  if (conv)
+    return (
+      '<div class="mut" style="align-self:center">= ' +
+      num(conv.qty) +
+      " " +
+      esc(m.unit) +
+      " at " +
+      money(conv.cost) +
+      " each</div>"
+    );
+  if (!packReady()) return "";
+  return (
+    "<label>1 " +
+    esc(u) +
+    " = how many " +
+    esc(m.unit) +
+    '? <span class="tag g">needed</span><input data-k="pack" type="number" step="any" min="0" placeholder="e.g. 24"></label>'
+  );
+}
 // Suggest an expiry date when none was given: the product's usual shelf life from its current batches
 // (received -> expiry), or a cautious default for perishable categories. Returns YYYY-MM-DD or null.
 var SHELF_DAYS = { Produce: 7, Dairy: 10, Bakery: 3, Meat: 4 };
@@ -673,7 +762,9 @@ function showAiRows(raw, down, emptyMsg) {
           esc(x.qty) +
           '"></label><label>Unit<input data-k="unit" value="' +
           esc(x.unit || (m ? m.unit : "")) +
-          '"></label><label>Expires' +
+          '"></label>' +
+          packHint(m, x) +
+          "<label>Expires" +
           (est
             ? ' <span class="tag g" title="Not printed on the invoice. Based on how long this usually lasts.">estimated</span>'
             : "") +
@@ -698,7 +789,8 @@ async function aiImport() {
     fe = "";
   for (var row of rows) {
     var g = function (k) {
-        return row.querySelector("[data-k='" + k + "']").value;
+        var el = row.querySelector("[data-k='" + k + "']");
+        return el ? el.value : "";
       },
       x = aiRows[+row.dataset.i] || {};
     try {
@@ -712,6 +804,7 @@ async function aiImport() {
         category: g("category"),
         min: +x.min || 0,
         supplier: $("aisup") ? $("aisup").value.trim() : x.supplier || "",
+        pack: +g("pack") || 0,
       });
       ok++;
     } catch (e) {
