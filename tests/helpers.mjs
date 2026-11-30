@@ -14,6 +14,9 @@ export function fakeSupabase() {
   let handler = defaultHandler;
   function defaultHandler(table, ops) {
     const single = ops.some((o) => o.op === "single" || o.op === "maybeSingle");
+    // Before money-lockdown.sql the sw_load function doesn't exist; tests that need it set a handler.
+    if (table === "rpc:sw_load")
+      return { error: { message: "Could not find the function public.sw_load" }, data: null };
     if (table.startsWith("rpc:")) return { error: null, data: null };
     if (table.startsWith("fn:")) return { error: null, data: { rows: [] } };
     return { error: null, data: single ? { id: "new-" + calls.length } : [] };

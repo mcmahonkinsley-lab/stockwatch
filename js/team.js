@@ -18,7 +18,12 @@ var ROLE_LABEL = { owner: "Owner", manager: "Manager", staff: "Staff" };
 function viewAllowed(v) {
   if (v === "insights" || v === "alllocs") return can("money");
   if (v === "suppliers") return can("suppliers");
+  if (v === "menu") return can("edit"); // recipes show prices and ingredient costs
   return true;
+}
+// The Menu & recipes button, for people allowed to open it.
+function menuBtn() {
+  return can("edit") ? '<button data-a="go" data-id="menu">Menu &amp; recipes</button>' : "";
 }
 function navItems() {
   return NAV.filter(function (n) {

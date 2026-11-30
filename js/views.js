@@ -159,13 +159,13 @@ function V_today() {
         eg.length +
         " product" +
         (eg.length === 1 ? "" : "s") +
-        " (" +
-        money(
+        cmoney(
           expd.reduce(function (a, b) {
             return a + b.qty * b.cost;
           }, 0),
-        ) +
-        ")",
+          " (",
+          ")",
+        ),
       "Throw it away or use it so your counts stay accurate.",
       "stock",
     ]);
@@ -174,9 +174,9 @@ function V_today() {
       "r",
       "Order today: " + od + " product" + (od === 1 ? "" : "s"),
       "These will run out before a delivery could arrive.",
-      "suppliers",
+      can("suppliers") ? "suppliers" : "stock",
     ]);
-  if (creep.length)
+  if (creep.length && can("costs"))
     pri.push([
       "g",
       "Price increase on " + creep.length + " product" + (creep.length === 1 ? "" : "s"),
@@ -187,7 +187,8 @@ function V_today() {
     pri.push([
       "g",
       sg.length + " product" + (sg.length === 1 ? "" : "s") + " expiring within 3 days",
-      money(risk) + " of stock is at risk. Sell it, run a special, or use it first.",
+      (can("costs") ? money(risk) + " of stock is at risk. " : "") +
+        "Sell it, run a special, or use it first.",
       "stock",
     ]);
   h +=
@@ -230,8 +231,8 @@ function V_today() {
     (eg.length > 1
       ? '<button class="bad" data-a="clrexp" style="margin-bottom:8px">Throw away all expired (' +
         eg.length +
-        " products · " +
-        money(expVal) +
+        " products" +
+        cmoney(expVal, " · ") +
         ")</button>"
       : "") +
     (ug.length
@@ -324,8 +325,7 @@ function todayRow(x) {
     num(x.qty) +
     " " +
     esc(x.p.unit) +
-    " · " +
-    money(x.val) +
+    cmoney(x.val, " · ") +
     (x.b.length > 1 ? " · " + x.b.length + " batches" : "") +
     '</span></span><span class="row">' +
     tagFor(x.b[0]) +
@@ -349,8 +349,7 @@ async function throwExpired(pid) {
         list.length +
         " batch" +
         (list.length === 1 ? "" : "es") +
-        " worth " +
-        money(val) +
+        cmoney(val, " worth ") +
         " will be logged as waste.",
     )
   )
@@ -380,8 +379,7 @@ async function throwExpired(pid) {
       done +
       " expired batch" +
       (done === 1 ? "" : "es") +
-      " · " +
-      money(doneVal) +
+      cmoney(doneVal, " · ") +
       " logged as waste" +
       (failed ? ". Stopped early: " + failed : ""),
     async function () {
@@ -408,7 +406,9 @@ function V_stock() {
       }),
     );
   return (
-    '<div class="row sp" style="margin-bottom:6px"><h2 style="margin:0">Stock</h2><span class="row"><button class="pri" data-a="go" data-id="count">Count stock</button><button data-a="go" data-id="menu">Menu &amp; recipes</button></span></div><p class="mut" style="margin:-8px 0 14px">Soonest to expire first. Tap a product to sell, use, count, or edit it.</p><div class="form" style="margin-bottom:14px"><label>Search<input id="q" placeholder="Search products" value="' +
+    '<div class="row sp" style="margin-bottom:6px"><h2 style="margin:0">Stock</h2><span class="row"><button class="pri" data-a="go" data-id="count">Count stock</button>' +
+    menuBtn() +
+    '</span></div><p class="mut" style="margin:-8px 0 14px">Soonest to expire first. Tap a product to sell, use, count, or edit it.</p><div class="form" style="margin-bottom:14px"><label>Search<input id="q" placeholder="Search products" value="' +
     esc(q) +
     '"></label><label>Category<select id="cat">' +
     cats
@@ -536,15 +536,17 @@ function V_waste() {
       return "<option>" + r + "</option>";
     }).join("") +
     '</select></label><div><button class="pri" type="submit">Log waste</button></div></form><h3>Last 30 days</h3><div class="grid">' +
-    stat(
-      money(
-        w.reduce(function (a, m) {
-          return a + +m.value;
-        }, 0),
-      ),
-      "thrown away",
-      w.length ? "var(--red)" : "",
-    ) +
+    (can("costs")
+      ? stat(
+          money(
+            w.reduce(function (a, m) {
+              return a + +m.value;
+            }, 0),
+          ),
+          "thrown away",
+          w.length ? "var(--red)" : "",
+        )
+      : "") +
     stat(w.length, "waste records") +
     "</div><h3>Recent</h3>" +
     (w
@@ -559,9 +561,9 @@ function V_waste() {
           esc(m.reason || "") +
           " · " +
           ago(m.created_at) +
-          '</span></span><span class="tag r">' +
-          money(m.value) +
-          "</span></div>"
+          "</span></span>" +
+          (can("costs") ? '<span class="tag r">' + money(m.value) + "</span>" : "") +
+          "</div>"
         );
       })
       .join("") ||
@@ -1559,7 +1561,9 @@ function V_sales() {
       return m.type === "sold" || m.type === "used";
     }).slice(0, 20);
   return (
-    '<div class="row sp" style="margin-bottom:12px"><h2 style="margin:0">Sales</h2><button data-a="go" data-id="menu">Menu &amp; recipes</button></div><form id="sf" class="card form"><label>Product<select name="pid">' +
+    '<div class="row sp" style="margin-bottom:12px"><h2 style="margin:0">Sales</h2>' +
+    menuBtn() +
+    '</div><form id="sf" class="card form"><label>Product<select name="pid">' +
     P.map(function (p) {
       return "<option value='" + p.id + "'>" + esc(p.name) + "</option>";
     }).join("") +
@@ -1582,7 +1586,9 @@ function V_sales() {
           " · " +
           ago(m.created_at) +
           "</span></span>" +
-          (m.type === "sold" ? '<span class="tag">' + money(m.revenue) + "</span>" : "") +
+          (m.type === "sold" && ROLE === "owner"
+            ? '<span class="tag">' + money(m.revenue) + "</span>"
+            : "") +
           "</div>"
         );
       })
@@ -1613,9 +1619,8 @@ function sellP(p, n, pr) {
         p.unit +
         " of " +
         p.name +
-        " · " +
-        money(n * pr) +
-        (pr ? "" : " · no sell price set")
+        cmoney(n * pr, " · ") +
+        (pr || !can("costs") ? "" : " · no sell price set")
       );
     },
     function () {
@@ -1629,7 +1634,7 @@ function wasteP(p, n, why) {
     p,
     function () {
       return (
-        "Threw away " + n + " " + p.unit + " of " + p.name + " · " + money(v) + " logged as waste"
+        "Threw away " + n + " " + p.unit + " of " + p.name + cmoney(v, " · ", " logged as waste")
       );
     },
     async function () {
@@ -1859,11 +1864,11 @@ function menuForm(d) {
       if (!rows.length) return toast("Add at least one ingredient with an amount.");
       var row = { name: nm, price: +o.sell_price || 0 },
         r = d.id
-          ? await sb.from("menu_items").update(row).eq("id", d.id).select().single()
+          ? await sb.from("menu_items").update(row).eq("id", d.id).select("id").single()
           : await sb
               .from("menu_items")
               .insert(Object.assign({ business_id: biz.id }, row))
-              .select()
+              .select("id")
               .single();
       if (r.error) return toast(r.error.message);
       if (d.id) {

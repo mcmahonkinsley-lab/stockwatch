@@ -76,10 +76,13 @@ async function copyLocationSetup(fromId, toId) {
   var get = function (t) {
     return sb.from(t).select("*").eq("business_id", fromId);
   };
+  // Products and menu (with their prices) come through stockData, like the rest of the app.
+  var sd = await stockData(fromId, new Date().toISOString());
+  if (sd.error) throw new Error(sd.error.message);
   var r = await Promise.all([
     get("suppliers"),
-    get("products"),
-    get("menu_items"),
+    { data: sd.products },
+    { data: sd.menu_items || [] },
     get("menu_ingredients"),
   ]);
   if (r[0].error || r[1].error) throw new Error((r[0].error || r[1].error).message);
@@ -271,22 +274,19 @@ async function loadAllLocations() {
   var since = new Date(Date.now() - 30 * 864e5).toISOString();
   try {
     var rows = await Promise.all(
-      BIZS.map(async function (b) {
-        var r = await Promise.all([
-          sb.from("products").select("id,min_qty").eq("business_id", b.id),
-          sb.from("batches").select("product_id,qty,cost,exp").eq("business_id", b.id),
-          sb
-            .from("movements")
-            .select("type,value,revenue")
-            .eq("business_id", b.id)
-            .gte("created_at", since)
-            .in("type", ["sold", "wasted"]),
-        ]);
-        var e = r.find(function (x) {
-          return x.error;
-        });
-        if (e) throw new Error(e.error.message);
-        return locationStats(b, r[0].data, r[1].data, r[2].data);
+      BIZS.filter(function (b) {
+        return b.role === "owner";
+      }).map(async function (b) {
+        var sd = await stockData(b.id, since);
+        if (sd.error) throw new Error(sd.error.message);
+        return locationStats(
+          b,
+          sd.products,
+          sd.batches,
+          sd.movements.filter(function (m) {
+            return m.type === "sold" || m.type === "wasted";
+          }),
+        );
       }),
     );
     ALLLOC = { rows: rows };

@@ -339,7 +339,6 @@ $("view").onclick = async function (e) {
         "Edit batch of " + p2.name,
         [
           { k: "qty", l: "Quantity (" + p2.unit + ")", t: "number", v: b2.qty },
-          { k: "cost", l: "Cost per unit ($)", t: "number", v: b2.cost },
           { k: "exp", l: "Expires", t: "date", v: b2.exp },
           {
             k: "supplier",
@@ -357,17 +356,17 @@ $("view").onclick = async function (e) {
             ),
             v: b2.supplier || "(none)",
           },
-        ],
+        ].concat(
+          can("costs") ? [{ k: "cost", l: "Cost per unit ($)", t: "number", v: b2.cost }] : [],
+        ),
         async function (o) {
-          var r = await sb
-            .from("batches")
-            .update({
-              qty: +o.qty,
-              cost: +o.cost || 0,
-              exp: o.exp || null,
-              supplier: o.supplier === "(none)" ? null : o.supplier,
-            })
-            .eq("id", id);
+          var upd = {
+            qty: +o.qty,
+            exp: o.exp || null,
+            supplier: o.supplier === "(none)" ? null : o.supplier,
+          };
+          if ("cost" in o) upd.cost = +o.cost || 0; // staff never see or change costs
+          var r = await sb.from("batches").update(upd).eq("id", id);
           if (r.error) return toast(r.error.message);
           if (+o.qty !== +b2.qty)
             await mv(
@@ -659,7 +658,7 @@ $("view").onclick = async function (e) {
             b.qty,
             p.unit,
             b.exp || "",
-            b.cost,
+            can("costs") ? b.cost : "",
             p.category,
             p.min_qty,
             '"' + (b.supplier || "").replace(/"/g, '""') + '"',

@@ -126,6 +126,10 @@ function money(n) {
   n = +n || 0;
   return (n < 0 ? "-$" : "$") + MONEY_FMT.format(Math.abs(n));
 }
+// Money that only people allowed to see costs get: "" for staff. pre/post wrap the amount (" · ", " ("…).
+function cmoney(n, pre, post) {
+  return can("costs") ? (pre || "") + money(n) + (post || "") : "";
+}
 function num(n) {
   return +(+n).toFixed(2);
 }

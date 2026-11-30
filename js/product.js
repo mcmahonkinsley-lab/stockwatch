@@ -108,8 +108,7 @@ function V_product() {
               " " +
               esc(p.unit) +
               '</b><br><span class="mut">' +
-              money(z.cost) +
-              " each" +
+              (can("costs") ? money(z.cost) + " each" : "Batch") +
               (z.supplier ? " · " + esc(z.supplier) : "") +
               (z.received_at ? " · received " + ago(z.received_at) : "") +
               '</span></span><span class="row">' +

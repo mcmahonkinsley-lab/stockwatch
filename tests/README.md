@@ -22,6 +22,8 @@ means a test failed; open the **Actions** tab to see which one.
 | `locations.test.mjs` | location switcher, switching, adding with copied products/suppliers/menu, duplicate names, All locations numbers |
 | `team.test.mjs` | what owners, managers and staff see, loading invited locations, invites, removing, "by sam" history, the staff SQL rules |
 | `push.test.mjs` | Phone alerts card on unsupported/blocked/off/on devices, turning on and off, preferences, test alert, service worker |
+| `lockdown.test.mjs` | loading through sw_load, staff send no money, staff screens show no dollars, Menu page and cost field hidden from staff |
+| `database.test.mjs` | the real SQL setup files on a real Postgres engine (PGlite): what owners, managers, staff and outsiders can read and do |
 | `digest.test.mjs` | phone alert text, morning email: expiring, order today, price increases, subject and body, time zones |
 | `helpers.mjs` | the test browser and fake database |
 

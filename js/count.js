@@ -193,9 +193,11 @@ function reviewScreen() {
   h +=
     '<div class="grid" style="margin-bottom:14px">' +
     stat(changed.length, "Products that differ", changed.length ? "var(--gold)" : "") +
-    stat(money(-short), "Short (missing stock)", short ? "var(--red)" : "") +
-    stat(money(over), "Over (extra stock)") +
-    stat(money(short + over), "Net difference", short + over < 0 ? "var(--red)" : "") +
+    (can("costs")
+      ? stat(money(-short), "Short (missing stock)", short ? "var(--red)" : "") +
+        stat(money(over), "Over (extra stock)") +
+        stat(money(short + over), "Net difference", short + over < 0 ? "var(--red)" : "")
+      : "") +
     "</div>";
   h += lines
     .map(function (l) {
@@ -209,9 +211,7 @@ function reviewScreen() {
             num(l.diff) +
             " " +
             esc(l.p.unit) +
-            " · " +
-            (l.value > 0 ? "+" : "") +
-            money(l.value) +
+            (can("costs") ? " · " + (l.value > 0 ? "+" : "") + money(l.value) : "") +
             "</span>";
       return (
         '<div class="item"><span><b>' +
@@ -247,11 +247,11 @@ function doneScreen() {
     " product" +
     (r.fixed === 1 ? "" : "s") +
     " corrected</b>" +
-    '<p class="mut" style="margin:4px 0 0">Short ' +
-    money(-(r.short || 0)) +
-    " · over " +
-    money(r.over || 0) +
-    ". Differences are logged as count adjustments in your history.</p>" +
+    '<p class="mut" style="margin:4px 0 0">' +
+    (can("costs")
+      ? "Short " + money(-(r.short || 0)) + " · over " + money(r.over || 0) + ". "
+      : "") +
+    "Differences are logged as count adjustments in your history.</p>" +
     (r.errors && r.errors.length
       ? '<p style="color:var(--red);margin:8px 0 0">' +
         r.errors.length +
@@ -334,7 +334,7 @@ async function applyCountLine(l) {
       business_id: biz.id,
       product_id: p.id,
       qty: l.diff,
-      cost: l.unit || 0,
+      cost: can("costs") ? l.unit || 0 : null, // staff: the database fills in the average cost
       exp: null,
       supplier: "Count adjustment",
     });

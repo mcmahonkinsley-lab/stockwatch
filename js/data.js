@@ -1,13 +1,13 @@
 /* Stockwatch: loading and saving data, AI import, CSV parsing */
 /* ---------- data ---------- */
-async function allMoves() {
+async function allMoves(bizId) {
   var out = [],
     from = 0;
   for (var i = 0; i < 20; i++) {
     var r = await sb
       .from("movements")
       .select("*")
-      .eq("business_id", biz.id)
+      .eq("business_id", bizId || biz.id)
       .order("created_at", { ascending: false })
       .order("id", { ascending: true })
       .range(from, from + 999);
@@ -17,6 +17,32 @@ async function allMoves() {
     from += 1000;
   }
   return { data: out };
+}
+// Products, batches, history and menu for a location. After money-lockdown.sql, these come from the
+// sw_load function, which leaves out the money each role may not see (staff get no costs, prices or
+// revenue). Before that SQL is run, the tables are read directly as before.
+// Resolves to { products, batches, movements, menu_items } or { error }.
+async function stockData(bizId, since) {
+  var r = await sb.rpc("sw_load", { b: bizId, since: since || null });
+  if (!r.error && r.data && Array.isArray(r.data.products)) return r.data;
+  if (r.error && !RPCMISSING.test(r.error.message || "")) return { error: r.error };
+  var f = function (t) {
+      return sb.from(t).select("*").eq("business_id", bizId);
+    },
+    moves = since
+      ? sb.from("movements").select("*").eq("business_id", bizId).gte("created_at", since)
+      : allMoves(bizId),
+    x = await Promise.all([f("products"), f("batches"), moves, f("menu_items")]),
+    e = x.slice(0, 3).find(function (y) {
+      return y.error;
+    });
+  if (e) return { error: e.error };
+  return {
+    products: x[0].data,
+    batches: x[1].data,
+    movements: x[2].data,
+    menu_items: x[3].error ? null : x[3].data,
+  };
 }
 async function load() {
   var f = function (t) {
@@ -32,14 +58,17 @@ async function load() {
       return x;
     });
   };
+  var sd = await stockData(biz.id, null);
+  if (sd.error) return toast("Could not load: " + sd.error.message);
+  if (!sd.menu_items) SOFTFAIL.push("menu_items");
   var r = await Promise.all([
-    f("products"),
-    f("batches"),
-    allMoves(),
+    { data: sd.products },
+    { data: sd.batches },
+    { data: sd.movements },
     f("suppliers"),
-    soft(f("menu_items"), "menu_items"),
+    { data: sd.menu_items || [] },
     soft(f("menu_ingredients"), "menu_ingredients"),
-    soft(f("decisions"), "decisions"),
+    ROLE === "owner" ? soft(f("decisions"), "decisions") : { data: [] },
     sb
       .from("alert_settings")
       .select("*")
@@ -99,14 +128,16 @@ async function refresh() {
         return x.error ? { data: null } : x;
       });
     };
+  var sd = await stockData(biz.id, since);
+  if (sd.error) return load();
   var r = await Promise.all([
-    f("products"),
-    f("batches"),
+    { data: sd.products },
+    { data: sd.batches },
     f("suppliers"),
-    sb.from("movements").select("*").eq("business_id", biz.id).gte("created_at", since),
-    soft(f("menu_items")),
+    { data: sd.movements },
+    { data: sd.menu_items },
     soft(f("menu_ingredients")),
-    soft(f("decisions")),
+    ROLE === "owner" ? soft(f("decisions")) : { data: null },
   ]);
   var e = r.find(function (x) {
     return x.error;
@@ -142,24 +173,26 @@ function reload(x) {
   return x && x.created_at ? load() : refresh();
 }
 function mv(p, type, qty, value, reason, x) {
-  return sb
-    .from("movements")
-    .insert(
-      Object.assign(
-        {
-          business_id: biz.id,
-          product_id: p.id,
-          product_name: p.name,
-          type: type,
-          qty: qty,
-          value: value,
-          reason: reason || null,
-        },
-        x || {},
-      ),
-    )
-    .select("id")
-    .single();
+  var row = Object.assign(
+    {
+      business_id: biz.id,
+      product_id: p.id,
+      product_name: p.name,
+      type: type,
+      qty: qty,
+      value: value,
+      reason: reason || null,
+    },
+    x || {},
+  );
+  // Staff can't see costs or prices, so they send none and the database fills them in
+  // (money-lockdown.sql). A sale price they typed themselves is kept.
+  if (!can("costs")) {
+    row.value = null;
+    if (!(+row.revenue > 0)) row.revenue = null;
+  }
+  if (!isFinite(+row.value)) row.value = null;
+  return sb.from("movements").insert(row).select("id").single();
 }
 async function logSale(p, qty, type, x, deduct) {
   if (deduct) return take(p, qty, type, null, x);
@@ -292,21 +325,19 @@ async function recv(o) {
     return x.name.toLowerCase() === o.name.toLowerCase();
   });
   if (!p) {
-    var r = await sb
-      .from("products")
-      .insert({
-        business_id: biz.id,
-        name: o.name,
-        category: o.category || "Other",
-        unit: o.unit || "each",
-        min_qty: o.min || 0,
-        sell_price: o.sell || 0,
-        supplier_id: sid(o.supplier),
-      })
-      .select()
-      .single();
+    var newP = {
+      business_id: biz.id,
+      name: o.name,
+      category: o.category || "Other",
+      unit: o.unit || "each",
+      min_qty: o.min || 0,
+      sell_price: o.sell || 0,
+      supplier_id: sid(o.supplier),
+    };
+    // Only the id comes back: after the money lockdown nobody reads sell_price directly.
+    var r = await sb.from("products").insert(newP).select("id").single();
     if (r.error) throw r.error;
-    p = r.data;
+    p = Object.assign(newP, { id: r.data.id });
     P.push(p);
   } else {
     var u = {};
