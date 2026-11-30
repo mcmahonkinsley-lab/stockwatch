@@ -35,6 +35,10 @@ $("view").addEventListener("change", function (e) {
     saveAlerts({ email_enabled: e.target.checked });
     return;
   }
+  if (e.target.id === "al-month") {
+    saveAlerts({ monthly_enabled: e.target.checked });
+    return;
+  }
   if (e.target.id === "al-urgent") {
     saveAlerts({ only_urgent: e.target.checked });
     return;
@@ -468,6 +472,8 @@ $("view").onclick = async function (e) {
       await aiTest();
     } else if (a === "altest") {
       await alertTest();
+    } else if (a === "altestm") {
+      await alertTest(true);
     } else if (a === "itab") {
       itab = id;
       render();

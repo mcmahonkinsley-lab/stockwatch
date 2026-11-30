@@ -17,7 +17,8 @@ const code =
 const js = (await transform(code, { loader: "ts", format: "esm" })).code;
 const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "sw-digest-")), "digest.mjs");
 fs.writeFileSync(file, js);
-const { buildDigest, renderEmail, localParts, pushText } = await import(pathToFileURL(file).href);
+const { buildDigest, renderEmail, localParts, pushText, renderMonthly, prevMonthStart } =
+  await import(pathToFileURL(file).href);
 
 const now = Date.UTC(2026, 10, 29, 13, 0, 0); // 7:00 am in Chicago
 const today = "2026-11-29";
@@ -158,4 +159,51 @@ test("phone alert text follows each phone's choices", () => {
     prices: [],
   };
   assert.match(pushText("X", many, { reorder: true }).body, /Item A, Item B, Item C \+4 more/);
+});
+
+test("monthly summary: last month's dates", () => {
+  assert.equal(prevMonthStart("2026-12-01"), "2026-11-01");
+  assert.equal(prevMonthStart("2027-01-01"), "2026-12-01");
+});
+
+test("monthly summary email: numbers, savings, and things to look at", () => {
+  const r = {
+    month_label: "October 2026",
+    opening_value: 40,
+    purchases: 100,
+    closing_value: 95,
+    food_used: 45,
+    revenue: 48,
+    food_cost_pct: 93.8,
+    waste: 8,
+    waste_prev: 20,
+    count_shortfall: 5,
+    price_increases: [{ name: "Whole milk", from: 4, to: 5, pct: 25 }],
+    top_waste: [{ name: "Whole milk", value: 8 }],
+  };
+  const m = renderMonthly("Maple <Cafe>", r, false);
+  assert.equal(m.subject, "Stockwatch: your October 2026 at Maple <Cafe> · food cost 93.8%");
+  assert.ok(m.html.includes("Maple &lt;Cafe&gt;"), "business name is escaped in the email body");
+  assert.match(
+    m.text,
+    /Opening stock \$40\.00 \+ purchases \$100\.00 - closing stock \$95\.00 = food used \$45\.00/,
+  );
+  assert.match(m.text, /Waste down \$12\.00 from the month before/);
+  assert.match(m.text, /Caught a 25% price increase on Whole milk/);
+  assert.match(m.text, /\$5\.00 of stock went missing in counts/);
+  const up = renderMonthly(
+    "X",
+    {
+      ...r,
+      waste: 30,
+      waste_prev: 20,
+      price_increases: [],
+      count_shortfall: 0,
+      food_cost_pct: null,
+    },
+    true,
+  );
+  assert.equal(up.subject, "[Test] Stockwatch: your October 2026 at X");
+  assert.match(up.text, /Waste up \$10\.00/);
+  assert.doesNotMatch(up.text, /HELPED WITH/);
 });

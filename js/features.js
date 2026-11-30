@@ -1004,12 +1004,21 @@ function alertsCard() {
     '<label class="row" style="font-weight:500"><input id="al-urgent" type="checkbox" style="width:auto"' +
     (a.only_urgent ? " checked" : "") +
     "> Only when something is urgent (expiring or needs ordering)</label>" +
+    ("monthly_enabled" in a
+      ? '<label class="row" style="font-weight:500"><input id="al-month" type="checkbox" style="width:auto"' +
+        (a.monthly_enabled !== false ? " checked" : "") +
+        "> Also send a month-end summary on the 1st (food cost, purchases, savings)</label>"
+      : "") +
     '<div class="form" style="margin-top:8px"><label>Send at<select id="al-hour">' +
     hours +
     "</select></label></div>" +
     '<p class="mut" style="margin:8px 0">Time zone: ' +
     esc(a.timezone) +
-    '</p><button data-a="altest">Send a test email now</button><div id="altest" class="mut" style="margin-top:8px"></div></div>'
+    '</p><div class="row"><button data-a="altest">Send a test email now</button>' +
+    ("monthly_enabled" in a
+      ? '<button data-a="altestm">Send last month' + "'" + "s summary now</button>"
+      : "") +
+    '</div><div id="altest" class="mut" style="margin-top:8px"></div></div>'
   );
 }
 async function saveAlerts(patch) {
@@ -1020,10 +1029,12 @@ async function saveAlerts(patch) {
   ALERTS = r.data;
   toast("Email settings saved");
 }
-async function alertTest() {
+async function alertTest(monthly) {
   var o = $("altest");
   o.textContent = "Sending…";
-  var r = await sb.functions.invoke("morning-digest", { body: { test: true } }),
+  var r = await sb.functions.invoke("morning-digest", {
+      body: monthly ? { test: true, monthly: true } : { test: true },
+    }),
     m = r.data && r.data.error;
   if (!m && r.error) {
     m = r.error.message || "unknown error";

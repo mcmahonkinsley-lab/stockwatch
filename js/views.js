@@ -1349,6 +1349,7 @@ function V_insights() {
   });
   var tabs = [
       ["summary", "Summary"],
+      ["month", "Month end"],
       ["todo", "To do"],
       ["charts", "Charts"],
       ["menu", "Menu & prices"],
@@ -1429,6 +1430,8 @@ function V_insights() {
         : '<div class="card" style="border-left:4px solid var(--sage)"><b>Nothing needs attention.</b> <span class="mut">Your recorded data shows no problems right now.</span></div>') +
       sav_h +
       key_h;
+  } else if (tab === "month") {
+    body = monthTab();
   } else if (tab === "todo") {
     body = dcHtml() + "<h3>More ideas</h3>" + acts_h + ai_h;
   } else if (tab === "charts") {

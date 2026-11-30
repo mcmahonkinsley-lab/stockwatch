@@ -320,6 +320,83 @@ export function pushText(
   const body = parts.join(". ") + ".";
   return { title: `Stockwatch · ${bizName}`, body: body.length > 180 ? body.slice(0, 177) + "…" : body };
 }
+// First day of the month before a local date: "2026-12-01" -> "2026-11-01".
+export function prevMonthStart(localDate: string): string {
+  const [y, m] = localDate.split("-").map(Number);
+  const py = m === 1 ? y - 1 : y;
+  const pm = m === 1 ? 12 : m - 1;
+  return `${py}-${String(pm).padStart(2, "0")}-01`;
+}
+
+type MonthReport = {
+  month_label: string;
+  opening_value: number;
+  purchases: number;
+  closing_value: number;
+  food_used: number;
+  revenue: number;
+  food_cost_pct: number | null;
+  waste: number;
+  waste_prev: number;
+  count_shortfall: number;
+  price_increases: { name: string; from: number; to: number; pct: number }[];
+  top_waste: { name: string; value: number }[];
+};
+// The monthly owner email: the month-end numbers, plus what Stockwatch helped with.
+export function renderMonthly(bizName: string, r: MonthReport, test: boolean) {
+  const n = (x: unknown) => Number(x) || 0;
+  const pct = r.food_cost_pct != null ? `${r.food_cost_pct}%` : null;
+  const subject =
+    (test ? "[Test] " : "") +
+    `Stockwatch: your ${r.month_label} at ${bizName}` +
+    (pct ? ` · food cost ${pct}` : "");
+  const wasteDiff = n(r.waste) - n(r.waste_prev);
+  const wins: string[] = [];
+  if (n(r.waste_prev) > 0 && wasteDiff < 0) wins.push(`Waste down ${money(-wasteDiff)} from the month before.`);
+  for (const x of r.price_increases || [])
+    wins.push(`Caught a ${x.pct}% price increase on ${x.name} (${money(n(x.from))} → ${money(n(x.to))}).`);
+  const watch: string[] = [];
+  if (n(r.waste_prev) > 0 && wasteDiff > 0) watch.push(`Waste up ${money(wasteDiff)} from the month before.`);
+  if (n(r.count_shortfall) > 0) watch.push(`${money(n(r.count_shortfall))} of stock went missing in counts.`);
+  const top = (r.top_waste || []).slice(0, 3);
+  if (top.length) watch.push("Most thrown away: " + top.map((x) => `${x.name} (${money(n(x.value))})`).join(", ") + ".");
+
+  const row = (label: string, value: string, bold = false) =>
+    `<tr><td style="padding:6px 0;border-bottom:1px solid #e6e9e3">${label}</td><td style="padding:6px 0;border-bottom:1px solid #e6e9e3;text-align:right${bold ? ";font-weight:700" : ""}">${value}</td></tr>`;
+  const list = (title: string, color: string, items: string[]) =>
+    items.length
+      ? `<h3 style="color:${color};font-size:16px;margin:20px 0 6px">${title}</h3>` +
+        items.map((x) => `<p style="margin:4px 0">${esc(x)}</p>`).join("")
+      : "";
+  const html =
+    `<div style="font-family:Segoe UI,Arial,sans-serif;max-width:560px;margin:0 auto;color:#28332c">` +
+    `<div style="color:#68736b;font-size:12px;text-transform:uppercase;letter-spacing:.06em">Month-end summary</div>` +
+    `<h2 style="color:#46634e;margin:4px 0 12px">${esc(bizName)} · ${esc(r.month_label)}</h2>` +
+    `<table style="width:100%;border-collapse:collapse;font-size:14px">` +
+    row("Opening stock", money(n(r.opening_value))) +
+    row("+ Purchases", money(n(r.purchases))) +
+    row("− Closing stock", money(n(r.closing_value))) +
+    row("= Food used", money(n(r.food_used)), true) +
+    row("Sales", money(n(r.revenue))) +
+    (pct ? row("Food cost", pct, true) : "") +
+    row("Waste", money(n(r.waste))) +
+    `</table>` +
+    list("What Stockwatch helped with", "#46634e", wins) +
+    list("Worth a look", "#94723c", watch) +
+    `<p style="margin:24px 0"><a href="${APP_URL}" style="background:#66816d;color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none;font-weight:600">See the full report</a></p>` +
+    `<p style="color:#68736b;font-size:12px">In Stockwatch, open Decisions, then Month end, to download this month for your accountant. Turn this email off under More, Morning email.</p></div>`;
+  const text = [
+    `${bizName} · ${r.month_label}`,
+    "",
+    `Opening stock ${money(n(r.opening_value))} + purchases ${money(n(r.purchases))} - closing stock ${money(n(r.closing_value))} = food used ${money(n(r.food_used))}`,
+    `Sales ${money(n(r.revenue))}${pct ? ` · food cost ${pct}` : ""} · waste ${money(n(r.waste))}`,
+    ...(wins.length ? ["", "WHAT STOCKWATCH HELPED WITH", ...wins.map((x) => "- " + x)] : []),
+    ...(watch.length ? ["", "WORTH A LOOK", ...watch.map((x) => "- " + x)] : []),
+    "",
+    `Full report: ${APP_URL}`,
+  ].join("\n");
+  return { subject, html, text };
+}
 // --- digest logic end ---
 
 type Settings = {
@@ -330,6 +407,8 @@ type Settings = {
   timezone: string;
   last_sent_on: string | null;
   last_test_at: string | null;
+  monthly_enabled?: boolean;
+  last_monthly_on?: string | null;
 };
 type Sub = {
   id: string;
@@ -422,6 +501,19 @@ Deno.serve(async (req) => {
       if (!r.data?.length) return json({ error: "No business found for this account." }, 404);
       businesses = r.data;
       test = true;
+
+      // Test monthly summary: last month's numbers for that location, sent to the owner now.
+      if (body.monthly) {
+        if (!mailer) return json({ error: "The GMAIL_APP_PASSWORD secret is missing in Supabase." }, 500);
+        const b = businesses[0];
+        const st = await admin.from("alert_settings").select("timezone").eq("business_id", b.id).maybeSingle();
+        const local = localParts(st.data?.timezone || DEFAULT_TZ, now);
+        const rep = await admin.rpc("sw_month_report_data", { b: b.id, month_start: prevMonthStart(local.date) });
+        if (rep.error) return json({ error: "Run the month-end SQL first: " + rep.error.message }, 500);
+        const mail = renderMonthly(b.name, rep.data as MonthReport, true);
+        await mailer.sendMail({ from: `"Stockwatch" <${GMAIL_USER}>`, to: data.user.email!, subject: mail.subject, html: mail.html, text: mail.text });
+        return json({ sent: 1, subject: mail.subject });
+      }
     }
     if (test && !mailer) return json({ error: "The GMAIL_APP_PASSWORD secret is missing in Supabase." }, 500);
 
@@ -448,6 +540,7 @@ Deno.serve(async (req) => {
       const local = localParts(s.timezone, now);
       let emailDue = true;
       let subsDue: Sub[] = [];
+      let monthlyDue = false;
       if (test) {
         if (s.last_test_at && now.getTime() - new Date(s.last_test_at).getTime() < 60_000)
           return json({ error: "You just sent a test. Please wait a minute and try again." }, 429);
@@ -458,7 +551,9 @@ Deno.serve(async (req) => {
         }
         emailDue = !!mailer && s.email_enabled && s.last_sent_on !== local.date;
         subsDue = (subsByBiz.get(b.id) || []).filter((x) => x.last_sent_on !== local.date);
-        if (!emailDue && !subsDue.length) {
+        // On the 1st, the owner also gets last month's summary (unless they turned it off).
+        monthlyDue = !!mailer && local.date.endsWith("-01") && s.monthly_enabled !== false && s.last_monthly_on !== local.date;
+        if (!emailDue && !subsDue.length && !monthlyDue) {
           result.skipped++;
           continue;
         }
@@ -502,6 +597,23 @@ Deno.serve(async (req) => {
             await admin.from("push_subscriptions").update({ last_sent_on: local.date }).eq("id", sub.id);
           } catch (e) {
             result.errors.push("push: " + String((e as Error).message || e).slice(0, 120));
+          }
+        }
+
+        if (monthlyDue) {
+          try {
+            const rep = await admin.rpc("sw_month_report_data", { b: b.id, month_start: prevMonthStart(local.date) });
+            if (rep.error) throw new Error(rep.error.message);
+            const owner = await admin.auth.admin.getUserById(b.owner_id);
+            const to = owner.data?.user?.email;
+            if (to) {
+              const mail = renderMonthly(b.name, rep.data as MonthReport, false);
+              await mailer!.sendMail({ from: `"Stockwatch" <${GMAIL_USER}>`, to, subject: mail.subject, html: mail.html, text: mail.text });
+              result.sent++;
+            }
+            await admin.from("alert_settings").upsert({ business_id: b.id, last_monthly_on: local.date });
+          } catch (e) {
+            result.errors.push("monthly: " + String((e as Error).message || e).slice(0, 160));
           }
         }
 

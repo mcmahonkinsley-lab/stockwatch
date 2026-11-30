@@ -25,7 +25,8 @@ means a test failed; open the **Actions** tab to see which one.
 | `lockdown.test.mjs` | loading through sw_load, staff send no money, staff screens show no dollars, Menu page and cost field hidden from staff |
 | `database.test.mjs` | the real SQL setup files on a real Postgres engine (PGlite): what owners, managers, staff and outsiders can read and do |
 | `square.test.mjs` | Square order parsing and matching, recording sales and recipes on a real Postgres engine, tokens off-limits, the Square card |
-| `digest.test.mjs` | phone alert text, morning email: expiring, order today, price increases, subject and body, time zones |
+| `month-end.test.mjs` | month-end math on a real Postgres engine (checked against a hand calculation), the Month end tab, accountant CSV, monthly email switch |
+| `digest.test.mjs` | monthly summary email, phone alert text, morning email: expiring, order today, price increases, subject and body, time zones |
 | `helpers.mjs` | the test browser and fake database |
 
 To add a test, copy one from the file that covers the same area; `loadSample(app)` gives you the sample café.
