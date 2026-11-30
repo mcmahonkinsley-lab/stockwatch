@@ -1,0 +1,49 @@
+:root{--bg:#faf9f5;--card:#fff;--ink:#28332c;--mut:#68736b;--line:#e6e9e3;--sage:#66816d;--sage2:#46634e;--soft:#edf2ec;--red:#a64e48;--redbg:#f9eeec;--gold:#94723c;--goldbg:#f7f1e5}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--ink);font:15px/1.5 "Segoe UI",system-ui,sans-serif}
+h1,h2,h3{margin:0;font-weight:700;letter-spacing:-.02em}
+h2{font-size:24px;margin-bottom:14px}h3{font-size:17px;margin:22px 0 8px}
+button,input,select{font:inherit}
+input,select{width:100%;padding:10px 11px;border:1px solid #d5dbd3;border-radius:8px;background:#fff;color:var(--ink)}
+input:focus,select:focus,button:focus-visible{outline:2px solid var(--sage);outline-offset:1px}
+label{display:block;font-size:13px;font-weight:600;margin-bottom:4px}
+button{padding:9px 13px;border:1px solid #d5dbd3;border-radius:8px;background:#fff;color:var(--ink);font-weight:600;cursor:pointer}
+button:hover{background:var(--soft)}
+button.pri{background:var(--sage);border-color:var(--sage);color:#fff}button.pri:hover{background:var(--sage2)}
+button.bad{color:var(--red)}
+.mut{color:var(--mut);font-size:13px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;box-shadow:0 1px 2px rgba(40,51,44,.05)}.item:hover{border-color:#cfd8cd}h3{color:var(--sage2)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.form{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;align-items:end}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.sp{justify-content:space-between}
+.item{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 14px;background:var(--card);border:1px solid var(--line);border-radius:10px;margin-bottom:8px}
+.item b{font-weight:650}
+.tag{display:inline-block;padding:3px 9px;border-radius:6px;font-size:12px;font-weight:650;background:var(--soft);color:var(--sage2)}
+.tag.r{background:var(--redbg);color:var(--red)}.tag.g{background:var(--goldbg);color:var(--gold)}
+.hero{background:var(--sage2);color:#fff;border-radius:14px;padding:22px;margin-bottom:14px}
+.hero .big{font:700 44px/1.1 Georgia,serif}.hero .mut{color:#d6e4d8}
+details.item{display:block}summary{cursor:pointer;list-style:none;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center}
+.sub{margin:10px 0 0;padding-top:10px;border-top:1px dashed var(--line)}
+.bar{height:8px;border-radius:4px;background:var(--sage);margin-top:5px}
+#shell{display:none;min-height:100%}
+#nav{position:fixed;z-index:5;display:flex;background:var(--card);border-top:1px solid var(--line);left:0;right:0;bottom:0;padding-bottom:env(safe-area-inset-bottom,0)}
+#nav button{flex:1;border:0;border-radius:0;background:none;display:flex;flex-direction:column;gap:2px;align-items:center;font-size:11px;padding:9px 2px;color:var(--mut)}
+#nav button.on{color:var(--sage2);background:var(--soft)}
+#nav i{font-style:normal;font-size:18px}
+#main{padding:calc(18px + env(safe-area-inset-top,0)) 16px 96px;max-width:980px;margin:0 auto}
+.brand{display:none}
+@media(min-width:800px){
+ #nav{top:0;bottom:auto;right:auto;width:210px;height:100%;flex-direction:column;border-top:0;border-right:1px solid var(--line);padding:20px 12px}
+ #nav button{flex:none;flex-direction:row;gap:10px;font-size:15px;padding:11px 12px;margin-bottom:4px;justify-content:flex-start;border-radius:8px}
+ .brand{display:block;font-weight:700;font-size:20px;margin:0 0 18px 10px;color:var(--sage2)}
+ #main{margin-left:210px;max-width:none;padding:32px 40px}
+ #main>div{max-width:1200px}
+}
+.cols{display:grid;gap:0 28px;grid-template-columns:1fr}@media(min-width:1000px){.cols{grid-template-columns:3fr 2fr}}
+#auth{max-width:380px;margin:8vh auto;padding:0 16px}
+dialog{border:1px solid var(--line);border-radius:14px;padding:20px;width:min(92vw,420px)}
+dialog::backdrop{background:rgba(30,40,33,.4)}
+#toast{position:fixed;left:50%;transform:translateX(-50%);bottom:80px;background:var(--ink);color:#fff;padding:10px 16px;border-radius:8px;display:none;align-items:center;font-weight:600;box-shadow:0 6px 20px rgba(0,0,0,.25);z-index:9;max-width:92vw}#toast button{background:#fff;color:var(--ink)}
+textarea{width:100%;padding:10px;border:1px solid #d5dbd3;border-radius:8px;font:inherit}
