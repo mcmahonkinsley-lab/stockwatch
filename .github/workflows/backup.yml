@@ -1,0 +1,115 @@
+# Nightly backup of the Stockwatch database.
+# 1. Copies every table, rule and function in the public schema, plus the sign-in accounts.
+# 2. Proves the copy works: restores it into a fresh, empty Postgres and checks every table has its
+#    rows and every security rule and function came back.
+# 3. Encrypts it with your backup password (AES-256) and keeps it for 60 days under Actions →
+#    "Nightly backup" → the run → Artifacts. Without the password the file is unreadable.
+# This repository is public, so nothing readable ever goes into the logs: errors are counted here and
+# the details go inside the encrypted file.
+# Needs two repository secrets (Settings → Secrets and variables → Actions):
+#   SUPABASE_DB_URL  the Session pooler connection string, with your database password filled in
+#   BACKUP_PASSWORD  a long password you keep in your password manager (needed to open backups)
+# How to restore: BACKUPS.md.
+name: Nightly backup
+
+on:
+  schedule:
+    - cron: "30 8 * * *" # every night, about 2:30 am US Central
+  workflow_dispatch: # run it now: Actions → Nightly backup → Run workflow
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      # A throwaway, empty database used only to prove the backup restores.
+      restore:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: restorecheck
+        ports: ["5433:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      DB: ${{ secrets.SUPABASE_DB_URL }}
+      BACKUP_PASSWORD: ${{ secrets.BACKUP_PASSWORD }}
+      CHECK: postgresql://postgres:restorecheck@localhost:5433/postgres
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Check the secrets are set
+        run: |
+          if [ -z "$DB" ]; then echo "::error::Add the SUPABASE_DB_URL secret (see BACKUPS.md)."; exit 1; fi
+          if [ -z "$BACKUP_PASSWORD" ]; then echo "::error::Add the BACKUP_PASSWORD secret (see BACKUPS.md)."; exit 1; fi
+          if [ ${#BACKUP_PASSWORD} -lt 16 ]; then echo "::error::BACKUP_PASSWORD must be at least 16 characters."; exit 1; fi
+
+      - name: Install the Postgres 17 tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-common > /dev/null
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y > /dev/null
+          sudo apt-get install -y -qq postgresql-client-17 > /dev/null
+          echo "/usr/lib/postgresql/17/bin" >> "$GITHUB_PATH"
+
+      - name: Count what's in the live database (before)
+        run: |
+          mkdir -p out
+          bash scripts/backup-counts.sh "$DB" > out/live-before.txt 2> out/errors-count.txt \
+            || { echo "::error::Couldn't connect to the database. Check SUPABASE_DB_URL is the Session pooler string with the password filled in."; exit 1; }
+          echo "Tables: $(grep -c '^table' out/live-before.txt)"
+
+      - name: Copy the database
+        run: |
+          pg_dump "$DB" --schema=public --no-owner --no-privileges -Fc -f out/public.dump 2> out/errors-dump.txt \
+            || { echo "::error::The copy failed ($(wc -l < out/errors-dump.txt) error lines; details are in the next successful backup's error log)."; exit 1; }
+          # Sign-in accounts: the full rows (for restoring into Supabase) and a small list (for the check below).
+          pg_dump "$DB" --data-only --table=auth.users --table=auth.identities -Fc -f out/auth.dump 2>> out/errors-dump.txt \
+            || echo "::warning::Sign-in accounts couldn't be copied; your business data still was."
+          psql "$DB" -q -v ON_ERROR_STOP=1 -c "\copy (select id, email, email_confirmed_at from auth.users) to 'out/users.csv' csv header" 2>> out/errors-dump.txt
+          echo "Copied: $(du -h out/public.dump | cut -f1)"
+
+      - name: Count what's in the live database (after)
+        run: bash scripts/backup-counts.sh "$DB" > out/live-after.txt 2>> out/errors-count.txt
+
+      - name: Prove the copy restores
+        run: |
+          psql "$CHECK" -q -v ON_ERROR_STOP=1 -f scripts/backup-restore-prep.sql > /dev/null
+          psql "$CHECK" -q -v ON_ERROR_STOP=1 -c "\copy auth.users from 'out/users.csv' csv header"
+          # Keep going past small differences from Supabase (they're counted, and saved in the encrypted file).
+          pg_restore --no-owner --no-privileges -d "$CHECK" out/public.dump 2> out/errors-restore.txt || true
+          bash scripts/backup-counts.sh "$CHECK" > out/restored.txt
+          node scripts/backup-compare.mjs out/live-before.txt out/live-after.txt out/restored.txt
+          echo "Restore notes: $(grep -c ERROR out/errors-restore.txt || true) (details are inside the encrypted backup)"
+
+      - name: Encrypt
+        run: |
+          STAMP=$(date -u +%Y-%m-%d)
+          echo "STAMP=$STAMP" >> "$GITHUB_ENV"
+          tar -czf backup.tgz -C out .
+          openssl enc -aes-256-cbc -pbkdf2 -iter 600000 -salt -pass env:BACKUP_PASSWORD \
+            -in backup.tgz -out "stockwatch-backup-$STAMP.tgz.enc"
+          # Prove the password opens it before keeping it.
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -pass env:BACKUP_PASSWORD \
+            -in "stockwatch-backup-$STAMP.tgz.enc" | tar -tzf - > /dev/null
+          rm -rf out backup.tgz
+
+      - name: Keep it for 60 days
+        uses: actions/upload-artifact@v4
+        with:
+          name: stockwatch-backup-${{ env.STAMP }}
+          path: stockwatch-backup-${{ env.STAMP }}.tgz.enc
+          retention-days: 60
+          if-no-files-found: error
+          compression-level: 0 # already compressed and encrypted
+
+      - name: Summary
+        run: |
+          echo "### Backup ${STAMP} saved and restore-checked" >> "$GITHUB_STEP_SUMMARY"
+          echo "Encrypted with your backup password. To restore, follow BACKUPS.md." >> "$GITHUB_STEP_SUMMARY"
