@@ -1,3 +1,7 @@
+# Keeps the free Supabase project from pausing, by touching the database every 3 days.
+# Visitors who aren't signed in aren't allowed to read products (the money lockdown), so the answer is
+# "not allowed" (401): that's expected and still counts as activity. The job only fails when Supabase
+# doesn't answer at all (paused or down), which is when you'd want an email.
 name: Keep Supabase awake
 
 on:
@@ -11,5 +15,11 @@ jobs:
     steps:
       - name: Ping Supabase
         run: |
-          curl -sf "https://watmifdjgtbavzynbcaa.supabase.co/rest/v1/products?select=id&limit=1" \
-            -H "apikey: sb_publishable_n7T2VcfsMlcVbyDML67_kg_29Ujwfli"
+          code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 30 \
+            "https://watmifdjgtbavzynbcaa.supabase.co/rest/v1/products?select=id&limit=1" \
+            -H "apikey: sb_publishable_n7T2VcfsMlcVbyDML67_kg_29Ujwfli")
+          echo "Supabase answered $code"
+          case "$code" in
+            200|401|403) exit 0 ;;
+            *) echo "::error::Supabase didn't answer normally ($code). It may be paused: open the Supabase dashboard and restore the project."; exit 1 ;;
+          esac
