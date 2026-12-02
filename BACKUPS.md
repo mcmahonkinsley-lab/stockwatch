@@ -26,7 +26,7 @@ backups can't be opened**, so keep it in a password manager.
 2. **Choose a backup password**: at least 16 characters. Save it in your password manager first.
 3. **Add both as secrets.** GitHub → the stockwatch repository → **Settings** → **Secrets and variables** →
    **Actions** → **New repository secret**:
-   - Name `SUPABASE_DB_URL`, value: the connection string from step 1
+   - Name `DB_URL`, value: the connection string from step 1
    - Name `BACKUP_PASSWORD`, value: the password from step 2
      Secrets are type-in only: GitHub never shows them again, not even to you, and never in logs.
 4. **Run it once now.** **Actions** → **Nightly backup** → **Run workflow**. In a few minutes it should be
@@ -69,4 +69,4 @@ table, or one location's rows, without touching anything else.
 3. In the new project's SQL Editor run `supabase/sql/morning-email.sql` and `error-reports.sql` again
    (the nightly jobs), add the Vault secret, and redeploy the Edge Functions and their secrets.
 4. Point the app at the new project: update `SUPABASE_URL` and `KEY` at the top of `js/core.js`, and the
-   address in `.github/workflows/keepalive.yml`. Update the `SUPABASE_DB_URL` secret so backups continue.
+   address in `.github/workflows/keepalive.yml`. Update the `DB_URL` secret so backups continue.

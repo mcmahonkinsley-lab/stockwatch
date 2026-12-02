@@ -109,7 +109,7 @@ test("the workflow encrypts before uploading and never prints data", () => {
   assert.match(y, /pg_dump [^\n]*2> out\/errors-dump\.txt/);
   assert.doesNotMatch(y, /\bcat out\//, "never prints backup files");
   assert.match(y, /node scripts\/backup-compare\.mjs/);
-  assert.match(y, /SUPABASE_DB_URL/);
+  assert.match(y, /DB_URL/);
   assert.match(y, /BACKUP_PASSWORD/);
   assert.match(read(".gitattributes"), /\*\.sh text eol=lf/);
 });

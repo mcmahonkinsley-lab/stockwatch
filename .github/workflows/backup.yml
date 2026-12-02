@@ -7,7 +7,7 @@
 # This repository is public, so nothing readable ever goes into the logs: errors are counted here and
 # the details go inside the encrypted file.
 # Needs two repository secrets (Settings → Secrets and variables → Actions):
-#   SUPABASE_DB_URL  the Session pooler connection string, with your database password filled in
+#   DB_URL  the Session pooler connection string, with your database password filled in
 #   BACKUP_PASSWORD  a long password you keep in your password manager (needed to open backups)
 # How to restore: BACKUPS.md.
 name: Nightly backup
@@ -38,7 +38,7 @@ jobs:
         options: >-
           --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 20
     env:
-      DB: ${{ secrets.SUPABASE_DB_URL }}
+      DB: ${{ secrets.DB_URL }}
       BACKUP_PASSWORD: ${{ secrets.BACKUP_PASSWORD }}
       CHECK: postgresql://postgres:restorecheck@localhost:5433/postgres
     steps:
@@ -46,7 +46,7 @@ jobs:
 
       - name: Check the secrets are set
         run: |
-          if [ -z "$DB" ]; then echo "::error::Add the SUPABASE_DB_URL secret (see BACKUPS.md)."; exit 1; fi
+          if [ -z "$DB" ]; then echo "::error::Add the DB_URL secret (see BACKUPS.md)."; exit 1; fi
           if [ -z "$BACKUP_PASSWORD" ]; then echo "::error::Add the BACKUP_PASSWORD secret (see BACKUPS.md)."; exit 1; fi
           if [ ${#BACKUP_PASSWORD} -lt 16 ]; then echo "::error::BACKUP_PASSWORD must be at least 16 characters."; exit 1; fi
 
@@ -62,7 +62,7 @@ jobs:
         run: |
           mkdir -p out
           bash scripts/backup-counts.sh "$DB" > out/live-before.txt 2> out/errors-count.txt \
-            || { echo "::error::Couldn't connect to the database. Check SUPABASE_DB_URL is the Session pooler string with the password filled in."; exit 1; }
+            || { echo "::error::Couldn't connect to the database. Check DB_URL is the Session pooler string with the password filled in."; exit 1; }
           echo "Tables: $(grep -c '^table' out/live-before.txt)"
 
       - name: Copy the database
